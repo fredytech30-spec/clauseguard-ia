@@ -1,0 +1,32 @@
+@import "tailwindcss";
+
+@theme {
+  --color-alabaster: #FAFAF9;
+  --color-stonebg: #F4F3EF;
+  --color-obsidian: #0F172A;
+  --color-hairline: #E7E5E4;
+  --color-critical: #DC2626;
+  --color-caution: #D97706;
+  --color-safe: #15803D;
+}
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  background-color: #FAFAF9;
+  color: #0F172A;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

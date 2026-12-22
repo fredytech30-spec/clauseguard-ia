@@ -1,0 +1,476 @@
+import type { ContractRole, ContractType, Lang, RiskSeverity } from '@/lib/types';
+
+export interface PlaybookRule {
+  id: string;
+  contractTypes: ContractType[];
+  roles?: ContractRole[];
+  severity: RiskSeverity;
+  patterns: RegExp[];
+  isMissingClause?: boolean;
+  absencePatterns?: RegExp[];
+  title: Record<Lang, string>;
+  articleRefHint: Record<Lang, string>;
+  financialExposure: Record<Lang, string>;
+  plainImpact: Record<Lang, string>;
+  suggestedRedline: Record<Lang, string>;
+}
+
+export const PLAYBOOK_RULES: PlaybookRule[] = [
+  // =========================================================================
+  // FREELANCE / MSA PLAYBOOK
+  // =========================================================================
+  {
+    id: 'freelance-ip-before-payment',
+    contractTypes: ['freelance', 'nda'],
+    roles: ['freelancer', 'client'],
+    severity: 'CRITICAL',
+    patterns: [
+      /cession[\s\S]{0,80}propri[ée]t[ée]\s+intellectuelle[\s\S]{0,80}(d[èe]s\s+leur\s+cr[ée]ation|au\s+fur\s+et\s+[àa]\s+mesure|ind[ée]pendamment\s+du\s+paiement|avant\s+paiement)/i,
+      /c[èe]de[\s\S]{0,60}droits[\s\S]{0,80}(d[èe]s\s+la\s+cr[ée]ation|d[èe]s\s+leur\s+cr[ée]ation|sans\s+attendre\s+le\s+r[èe]glement)/i,
+      /intellectual\s+property[\s\S]{0,80}(upon\s+creation|regardless\s+of\s+payment|prior\s+to\s+payment)/i,
+    ],
+    title: {
+      fr: 'Cession de propriété intellectuelle avant paiement intégral',
+      en: 'IP assignment prior to full payment',
+    },
+    articleRefHint: {
+      fr: 'Propriété intellectuelle',
+      en: 'Intellectual Property',
+    },
+    financialExposure: {
+      fr: 'Perte totale du levier de recouvrement (100 % du montant du contrat)',
+      en: 'Total loss of payment leverage (100% of contract value)',
+    },
+    plainImpact: {
+      fr: 'Le client devient propriétaire de vos livrables et de votre code dès leur création, même s’il ne paie pas vos factures. En cas d’impayé, vous ne pouvez plus bloquer l’exploitation commerciale.',
+      en: 'The client owns your deliverables and code upon creation, even if invoices remain unpaid. You lose legal leverage to suspend commercial usage during a payment dispute.',
+    },
+    suggestedRedline: {
+      fr: 'La cession des droits patrimoniaux de propriété intellectuelle sur les livrables spécifiquement développés pour le Client n’interviendra qu’à compter du parfait et intégral encaissement des sommes dues au Prestataire. Les outils, briques génériques et savoir-faire préexistants du Prestataire demeurent sa propriété exclusive.',
+      en: 'Assignment of intellectual property rights in the custom deliverables shall take effect solely upon full and cleared payment of all undisputed fees due to the Contractor. Contractor retains sole ownership of all pre-existing tools, libraries, and generic methodologies.',
+    },
+  },
+  {
+    id: 'freelance-unlimited-liability',
+    contractTypes: ['freelance', 'nda'],
+    roles: ['freelancer', 'client'],
+    severity: 'CRITICAL',
+    patterns: [
+      /responsabilit[ée]\s+(est\s+)?illimit[ée]e/i,
+      /sans\s+(aucun\s+)?plafond[\s\S]{0,60}(responsabilit[ée]|dommages|indemnisation)/i,
+      /garantit[\s\S]{0,60}tous\s+dommages\s+directs\s+et\s+indirects/i,
+      /unlimited\s+liability|without\s+(any\s+)?cap\s+on\s+liability|all\s+direct\s+and\s+indirect\s+damages/i,
+    ],
+    title: {
+      fr: 'Responsabilité illimitée et couverture des dommages indirects',
+      en: 'Unlimited liability including indirect damages',
+    },
+    articleRefHint: {
+      fr: 'Responsabilité & Garantie',
+      en: 'Liability & Indemnification',
+    },
+    financialExposure: {
+      fr: 'Exposition patrimoniale non plafonnée (> 50 000 € potentiel)',
+      en: 'Uncapped personal/corporate balance-sheet exposure (> €50,000)',
+    },
+    plainImpact: {
+      fr: 'Un bug ou un retard pourrait vous exposer à indemniser des pertes d’exploitation ou de chiffre d’affaires bien supérieures au montant de la mission, souvent hors couverture RC Pro.',
+      en: 'A defect or delay could make you liable for consequential business losses far exceeding the project fee, typically excluded from standard professional indemnity insurance.',
+    },
+    suggestedRedline: {
+      fr: 'La responsabilité globale et cumulée du Prestataire au titre du présent contrat, tous faits générateurs confondus, est strictement plafonnée au montant total HT effectivement encaissé par le Prestataire au cours des douze (12) derniers mois. Sont expressément exclus les dommages indirects, pertes de chiffre d’affaires, pertes de données ou préjudices commerciaux.',
+      en: 'The Contractor’s aggregate cumulative liability under this Agreement shall be strictly capped at the total fees actually paid by the Client during the preceding twelve (12) months. Neither party shall be liable for indirect, incidental, or consequential damages, including loss of revenue or data.',
+    },
+  },
+  {
+    id: 'freelance-net-60-90-payment',
+    contractTypes: ['freelance'],
+    roles: ['freelancer', 'client'],
+    severity: 'MEDIUM',
+    patterns: [
+      /(60|90)\s*jours\s*(fin\s+de\s+mois|calendaires|nets)?/i,
+      /net[\s-]*(60|90)/i,
+      /(soixante|quatre-vingt-dix)\s+jours[\s\S]{0,40}(facture|r[èe]glement|paiement)/i,
+    ],
+    title: {
+      fr: 'Délai de paiement excessif (60 à 90 jours)',
+      en: 'Extended payment terms (Net-60 / Net-90)',
+    },
+    articleRefHint: {
+      fr: 'Conditions financières & Paiement',
+      en: 'Fees & Payment Terms',
+    },
+    financialExposure: {
+      fr: 'Tension de trésorerie (2 à 3 mois de BFR financés à vos frais)',
+      en: 'Cash-flow strain (60–90 days of working capital financed by you)',
+    },
+    plainImpact: {
+      fr: 'Vous avancez votre temps et vos charges sociales pendant plusieurs mois. Au-delà de 60 jours date de facture (ou 45 jours fin de mois), le délai enfreint l’article L.441-10 du Code de commerce français.',
+      en: 'You finance the client’s working capital for months. In France, payment terms exceeding 60 days from invoice date breach Commercial Code Art. L.441-10.',
+    },
+    suggestedRedline: {
+      fr: 'Un acompte de 30 % est exigible à la signature. Les factures intermédiaires et de solde sont payables par virement bancaire sous trente (30) jours calendaires à compter de la date d’émission. Tout retard entraîne de plein droit des pénalités égales à 3 fois le taux d’intérêt légal et l’indemnité forfaitaire de recouvrement de 40 €.',
+      en: 'A 30% deposit is due upon signature. All subsequent invoices are payable within thirty (30) calendar days from invoice date, with statutory late-payment interest accruing automatically thereafter.',
+    },
+  },
+  {
+    id: 'freelance-unpaid-non-compete',
+    contractTypes: ['freelance'],
+    roles: ['freelancer'],
+    severity: 'CRITICAL',
+    patterns: [
+      /non[\s-]*concurrence[\s\S]{0,120}(12|18|24|36)\s*mois/i,
+      /interdiction[\s\S]{0,80}(concurrent|secteur\s+d['’]activit[ée])/i,
+      /exclusivit[ée][\s\S]{0,80}(sans\s+contrepartie|pendant\s+toute\s+la\s+dur[ée]e\s+et)/i,
+      /non[\s-]*compete[\s\S]{0,100}(12|18|24)\s*months/i,
+    ],
+    title: {
+      fr: 'Clause de non-concurrence disproportionnée pour un indépendant',
+      en: 'Overly broad non-compete clause for a contractor',
+    },
+    articleRefHint: {
+      fr: 'Non-concurrence & Exclusivité',
+      en: 'Non-Compete & Exclusivity',
+    },
+    financialExposure: {
+      fr: 'Blocage d’activité estimé à 15 000 € – 60 000 € de manque à gagner',
+      en: 'Blocked future revenue estimated at €15,000 – €60,000',
+    },
+    plainImpact: {
+      fr: 'Cette clause vous interdit de travailler avec des acteurs du même secteur pendant une longue période après la mission, sans indemnité compensatrice, ce qui menace directement votre activité d’indépendant.',
+      en: 'This clause bars you from serving clients in the same industry long after the engagement ends without compensation, threatening your livelihood as an independent.',
+    },
+    suggestedRedline: {
+      fr: 'Le Prestataire demeure libre d’exercer son activité auprès de tout tiers, y compris dans le même secteur, sous réserve du strict respect de son obligation de confidentialité et de non-sollicitation active des salariés du Client pendant six (6) mois.',
+      en: 'The Contractor remains free to provide services to any third party, including within the same industry, subject to strict confidentiality obligations and a six (6) month non-solicitation of Client personnel.',
+    },
+  },
+  {
+    id: 'freelance-unilateral-termination',
+    contractTypes: ['freelance', 'nda'],
+    roles: ['freelancer'],
+    severity: 'MEDIUM',
+    patterns: [
+      /r[ée]silier[\s\S]{0,80}([àa]\s+tout\s+moment|sans\s+pr[ée]avis|de\s+plein\s+droit\s+sans\s+indemnit[ée])/i,
+      /r[ée]siliation\s+imm[ée]diate\s+sans\s+indemnit[ée]/i,
+      /terminate[\s\S]{0,60}(at\s+any\s+time|for\s+convenience)[\s\S]{0,60}(without\s+notice|without\s+compensation)/i,
+    ],
+    title: {
+      fr: 'Résiliation unilatérale sans préavis ni indemnité',
+      en: 'Unilateral termination for convenience without notice',
+    },
+    articleRefHint: {
+      fr: 'Durée & Résiliation',
+      en: 'Term & Termination',
+    },
+    financialExposure: {
+      fr: 'Perte sèche du reste à facturer (jusqu’à 70 % du budget prévu)',
+      en: 'Sudden loss of remaining booked revenue (up to 70% of budget)',
+    },
+    plainImpact: {
+      fr: 'Le client peut arrêter la mission du jour au lendemain sans préavis ni dédommagement, alors que vous avez bloqué votre planning et refusé d’autres clients.',
+      en: 'The client can cancel the engagement overnight with zero notice or compensation after you have reserved capacity and turned away other work.',
+    },
+    suggestedRedline: {
+      fr: 'Toute résiliation pour convenance par le Client nécessite un préavis écrit de quinze (15) jours ouvrés. L’ensemble des prestations réalisées jusqu’à la date effective de fin est dû, majoré d’une indemnité d’immobilisation égale à 30 % du solde restant à facturer.',
+      en: 'Termination for convenience by Client requires fifteen (15) business days’ written notice. All work performed up to the termination date shall be paid in full, plus a 30% cancellation fee on the remaining contracted balance.',
+    },
+  },
+  {
+    id: 'freelance-missing-kill-fee',
+    contractTypes: ['freelance'],
+    roles: ['freelancer'],
+    severity: 'MEDIUM',
+    isMissingClause: true,
+    patterns: [],
+    absencePatterns: [
+      /kill[\s-]*fee/i,
+      /indemnit[ée]\s+d['’]annulation/i,
+      /indemnit[ée]\s+d['’]immobilisation/i,
+      /r[ée]siliation\s+anticip[ée]e[\s\S]{0,60}(20|25|30|40|50)\s*%/i,
+      /cancellation\s+fee/i,
+    ],
+    title: {
+      fr: 'Clause manquante : Indemnité d’annulation (Kill-Fee)',
+      en: 'Missing Clause: Cancellation / Kill-Fee Protection',
+    },
+    articleRefHint: {
+      fr: 'Clause absente — Résiliation',
+      en: 'Missing Clause — Termination',
+    },
+    financialExposure: {
+      fr: 'Jusqu’à 30 % – 50 % de jours réservés non couverts',
+      en: 'Up to 30% – 50% of reserved capacity unprotected',
+    },
+    plainImpact: {
+      fr: 'Le contrat ne prévoit aucune indemnité si le projet est annulé ou gelé par le client en cours de route. Votre agenda réservé reste exposé sans filet financier.',
+      en: 'The agreement lacks any kill-fee if the client cancels or pauses the project mid-stream, leaving your reserved schedule uncompensated.',
+    },
+    suggestedRedline: {
+      fr: 'En cas d’annulation ou de suspension du projet à l’initiative du Client pour plus de quinze (15) jours, les livrables produits sont facturés au prorata, assortis d’une indemnité forfaitaire de dédit (kill-fee) de 25 % du montant restant dû.',
+      en: 'If Client cancels or suspends the project for more than fifteen (15) days, all work completed to date shall be billed pro-rata plus a 25% kill-fee on the remaining balance.',
+    },
+  },
+  {
+    id: 'freelance-missing-revision-cap',
+    contractTypes: ['freelance'],
+    roles: ['freelancer'],
+    severity: 'INFO',
+    isMissingClause: true,
+    patterns: [],
+    absencePatterns: [
+      /(deux|2|trois|3)\s*(tours|allers-retours|cycles|s[ée]ries)\s+de\s+(r[ée]visions?|modifications?|corrections?)/i,
+      /plafond\s+de\s+modifications/i,
+      /(two|2|three|3)\s+rounds?\s+of\s+revisions?/i,
+    ],
+    title: {
+      fr: 'Clause manquante : Plafonnement des allers-retours de révision',
+      en: 'Missing Clause: Cap on Revision Rounds',
+    },
+    articleRefHint: {
+      fr: 'Clause absente — Recette & Livrables',
+      en: 'Missing Clause — Acceptance & Revisions',
+    },
+    financialExposure: {
+      fr: 'Dérive de périmètre (Scope creep : +15 % à +40 % de temps non facturé)',
+      en: 'Scope creep risk (+15% to +40% unbilled hours)',
+    },
+    plainImpact: {
+      fr: 'Sans limite explicite sur le nombre de tours de retours inclus dans le forfait, le client peut exiger des modifications itératives indéfiniment avant de valider la recette.',
+      en: 'Without an explicit cap on included revision rounds, the client can request endless iterations prior to sign-off.',
+    },
+    suggestedRedline: {
+      fr: 'Le forfait inclut deux (2) cycles de révisions consolidées par livrable. Toute demande supplémentaire ou hors cahier des charges fera l’objet d’un devis complémentaire facturé au TJM de référence.',
+      en: 'The fixed fee includes two (2) consolidated revision rounds per deliverable. Any additional changes or out-of-scope requests will be billed separately at the standard daily rate.',
+    },
+  },
+
+  // =========================================================================
+  // LEASE / BAIL PLAYBOOK
+  // =========================================================================
+  {
+    id: 'lease-deposit-forfait-deduction',
+    contractTypes: ['lease'],
+    roles: ['tenant'],
+    severity: 'CRITICAL',
+    patterns: [
+      /retenue\s+forfaitaire[\s\S]{0,80}(d[ée]p[ôo]t\s+de\s+garantie|nettoyage|remise\s+en\s+[ée]tat)/i,
+      /d[ée]duction\s+forfaitaire[\s\S]{0,80}(sans\s+justificatif|sans\s+facture|automatique)/i,
+      /forfait[\s\S]{0,60}(d[ée]duit\s+du\s+d[ée]p[ôo]t|retenu\s+sur\s+le\s+d[ée]p[ôo]t)/i,
+      /flat[\s-]*rate\s+deduction[\s\S]{0,80}(deposit|cleaning)/i,
+    ],
+    title: {
+      fr: 'Retenue forfaitaire illicite sur le dépôt de garantie',
+      en: 'Unlawful flat-rate deduction on security deposit',
+    },
+    articleRefHint: {
+      fr: 'Dépôt de garantie',
+      en: 'Security Deposit',
+    },
+    financialExposure: {
+      fr: 'Perte injustifiée de 350 € à 1 500 € à la sortie du logement',
+      en: 'Unjustified loss of €350 – €1,500 at move-out',
+    },
+    plainImpact: {
+      fr: 'En droit français (Loi du 6 juillet 1989, art. 22), toute retenue sur le dépôt de garantie doit être justifiée par des devis ou factures correspondant à des dégradations constatées sur l’état des lieux de sortie. Une retenue forfaitaire est réputée non écrite.',
+      en: 'Under French tenancy law (Law of 6 July 1989, Art. 22), any deposit deduction must be backed by itemized invoices or quotes matching exit-inventory damages. Flat-rate deductions are unenforceable.',
+    },
+    suggestedRedline: {
+      fr: 'Le dépôt de garantie est restitué dans un délai maximal d’un (1) mois si l’état des lieux de sortie est conforme à l’état des lieux d’entrée (deux mois à défaut). Toute retenue devra être dûment justifiée par des factures ou devis comparatifs, à l’exclusion de toute vétusté normale et de tout forfait.',
+      en: 'The security deposit shall be refunded within one (1) month if exit inspection matches entry condition (two months otherwise). Deductions must be strictly evidenced by itemized invoices or quotes, excluding normal wear and tear.',
+    },
+  },
+  {
+    id: 'lease-two-month-penalty',
+    contractTypes: ['lease'],
+    roles: ['tenant'],
+    severity: 'CRITICAL',
+    patterns: [
+      /p[ée]nalit[ée][\s\S]{0,60}(deux|2)\s*mois\s+de\s+loyer/i,
+      /indemnit[ée][\s\S]{0,60}(rupture|r[ée]siliation\s+anticip[ée]e)[\s\S]{0,60}(deux|2)\s*mois/i,
+      /clause\s+p[ée]nale[\s\S]{0,60}(10|15|20)\s*%/i,
+      /two[\s-]*month[\s\S]{0,40}penalty/i,
+    ],
+    title: {
+      fr: 'Clause pénale abusive (pénalité de 2 mois de loyer / majoration)',
+      en: 'Abusive penalty clause (2-month rent penalty / late surcharge)',
+    },
+    articleRefHint: {
+      fr: 'Clause pénale & Retards de loyer',
+      en: 'Penalty Clause & Late Payment',
+    },
+    financialExposure: {
+      fr: 'Surcoût illégal estimé à 2 000 € – 4 000 €',
+      en: 'Illegal surcharge estimated at €2,000 – €4,000',
+    },
+    plainImpact: {
+      fr: 'L’article 4 de la loi du 6 juillet 1989 interdit expressément les clauses pénales autorisant le bailleur à percevoir des amendes ou pénalités forfaitaires en cas de retard de paiement ou de congé anticipé du locataire.',
+      en: 'Article 4 of the 1989 French Housing Act strictly prohibits penalty clauses imposing automatic fines or multi-month penalties on residential tenants.',
+    },
+    suggestedRedline: {
+      fr: 'Supprimer intégralement la clause pénale de deux (2) mois et la majoration forfaitaire. Le locataire peut donner congé à tout moment en respectant le préavis légal sans pénalité ni indemnité de rupture.',
+      en: 'Delete the two-month penalty and automatic late surcharge in their entirety. Tenant may terminate the lease at any time upon statutory notice without penalty.',
+    },
+  },
+  {
+    id: 'lease-tacit-renewal-notice',
+    contractTypes: ['lease'],
+    roles: ['tenant'],
+    severity: 'MEDIUM',
+    patterns: [
+      /reconduction\s+tacite[\s\S]{0,120}pr[ée]avis\s+(de\s+)?(trois|3|six|6)\s*mois/i,
+      /pr[ée]avis\s+de\s+(trois|3)\s*mois[\s\S]{0,80}(meubl[ée]|zone\s+tendue)/i,
+      /tacit\s+renewal[\s\S]{0,80}(90|60)\s*days/i,
+    ],
+    title: {
+      fr: 'Reconduction tacite et préavis locataire rallongé à 3 mois',
+      en: 'Tacit renewal with extended 3-month tenant notice',
+    },
+    articleRefHint: {
+      fr: 'Durée, Reconduction & Préavis',
+      en: 'Term, Renewal & Notice',
+    },
+    financialExposure: {
+      fr: '2 mois de loyer supplémentaires immobilisés (2 000 € – 3 500 €)',
+      en: '2 extra months of locked-in rent (€2,000 – €3,500)',
+    },
+    plainImpact: {
+      fr: 'Pour un logement meublé ou situé en zone tendue, le préavis légal du locataire est d’un (1) mois seulement. Imposer un préavis de 3 mois ou bloquer le départ jusqu’à l’échéance annuelle est contraire à la loi.',
+      en: 'For furnished leases or tight-market zones in France, statutory tenant notice is only one (1) month. Requiring 3 months’ notice or locking termination to renewal anniversaries is unlawful.',
+    },
+    suggestedRedline: {
+      fr: 'Conformément à la loi du 6 juillet 1989, le Locataire peut résilier le présent bail à tout moment moyennant un préavis d’un (1) mois notifié par lettre recommandée avec AR, acte d’huissier ou remise en main propre contre récépissé.',
+      en: 'In accordance with statutory housing law, Tenant may terminate this lease at any time upon one (1) month’s written notice.',
+    },
+  },
+
+  // =========================================================================
+  // EMPLOYMENT / CDI PLAYBOOK
+  // =========================================================================
+  {
+    id: 'employment-side-project-ip',
+    contractTypes: ['employment'],
+    roles: ['employee'],
+    severity: 'CRITICAL',
+    patterns: [
+      /(hors\s+temps\s+de\s+travail|en\s+dehors\s+des\s+heures|projets?\s+personnels?)[\s\S]{0,100}(appartien|propri[ée]t[ée]|c[ée]d[ée])/i,
+      /toute\s+(invention|cr[ée]ation|code)[\s\S]{0,80}(m[êe]me\s+hors|y\s+compris\s+en\s+dehors)/i,
+      /(outside\s+working\s+hours|personal\s+projects)[\s\S]{0,80}(belong|assigned|property\s+of\s+the\s+company)/i,
+    ],
+    title: {
+      fr: 'Capture de propriété intellectuelle sur vos projets personnels',
+      en: 'IP capture extending to personal side projects',
+    },
+    articleRefHint: {
+      fr: 'Propriété intellectuelle & Inventions',
+      en: 'Intellectual Property & Inventions',
+    },
+    financialExposure: {
+      fr: 'Confiscation potentielle de vos side-projects, SaaS ou contributions open-source',
+      en: 'Potential forfeiture of personal side-projects, SaaS, or open-source work',
+    },
+    plainImpact: {
+      fr: 'Cette rédaction donne à l’employeur des droits sur les logiciels ou projets développés sur votre temps libre et votre matériel personnel, même sans lien avec les activités de l’entreprise.',
+      en: 'This clause grants the employer rights over software or ventures created on your own time and hardware, even when unrelated to company business.',
+    },
+    suggestedRedline: {
+      fr: 'La cession de droits porte exclusivement sur les créations réalisées dans le cadre des missions confiées au Salarié, pendant le temps de travail ou avec les moyens de l’Entreprise. Les projets personnels développés en dehors du temps de travail, sur matériel personnel et sans concurrence directe avec l’Entreprise demeurent la propriété exclusive du Salarié.',
+      en: 'IP assignment applies exclusively to works created within the scope of employment, during working hours, or using Company resources. Personal projects developed outside working hours on personal equipment and non-competing with the Company remain Employee’s sole property.',
+    },
+  },
+  {
+    id: 'employment-unpaid-non-compete',
+    contractTypes: ['employment'],
+    roles: ['employee'],
+    severity: 'CRITICAL',
+    patterns: [
+      /non[\s-]*concurrence[\s\S]{0,120}(24|vingt-quatre)\s*mois/i,
+      /non[\s-]*concurrence[\s\S]{0,120}(sans\s+contrepartie\s+financi[èe]re|sans\s+indemnit[ée])/i,
+      /non[\s-]*compete[\s\S]{0,100}(24\s*months|two\s+years|without\s+financial\s+compensation)/i,
+    ],
+    title: {
+      fr: 'Clause de non-concurrence de 24 mois sans contrepartie financière',
+      en: 'Unpaid 24-month post-employment non-compete',
+    },
+    articleRefHint: {
+      fr: 'Clause de non-concurrence',
+      en: 'Non-Compete Covenant',
+    },
+    financialExposure: {
+      fr: 'Blocage de carrière de 2 ans (équivalent 130 000 € de salaire exposé)',
+      en: '2-year career restriction (up to €130,000 in blocked earnings)',
+    },
+    plainImpact: {
+      fr: 'En droit du travail français, une clause de non-concurrence sans contrepartie financière substantielle (généralement 30 % à 50 % du salaire brut mensuel) et limitée dans le temps/l’espace est nulle. La durée de 24 mois est par ailleurs excessive dans la tech.',
+      en: 'Under French labor law, a non-compete without meaningful financial compensation (typically 30%–50% of gross monthly salary) and narrow geographic/time scope is void, and 24 months is excessive in tech.',
+    },
+    suggestedRedline: {
+      fr: 'Limiter la durée de non-concurrence à six (6) mois maximum, restreinte aux concurrents directs nommément identifiés, assortie d’une contrepartie financière mensuelle égale à 40 % du salaire brut moyen des douze derniers mois, avec faculté de renonciation par l’employeur dans les 15 jours suivant la notification de rupture.',
+      en: 'Limit the non-compete duration to six (6) months maximum, restricted to named direct competitors, paired with monthly compensation equal to 40% of average gross salary, with a 15-day employer waiver window.',
+    },
+  },
+  {
+    id: 'employment-forfait-jours-unbounded',
+    contractTypes: ['employment'],
+    roles: ['employee'],
+    severity: 'MEDIUM',
+    patterns: [
+      /forfait[\s-]*jours[\s\S]{0,100}(sans\s+suivi|disponibilit[ée]\s+permanente|sans\s+limite\s+horaire)/i,
+      /heures\s+suppl[ée]mentaires[\s\S]{0,60}(non\s+r[ée]mun[ée]r[ée]es|exclues)/i,
+      /unpaid\s+overtime|permanent\s+availability/i,
+    ],
+    title: {
+      fr: 'Forfait-jours sans dispositif de suivi de la charge ni droit à la déconnexion',
+      en: 'Unbounded forfait-jours without workload tracking or disconnect right',
+    },
+    articleRefHint: {
+      fr: 'Durée du travail & Forfait-jours',
+      en: 'Working Time & Overtime',
+    },
+    financialExposure: {
+      fr: 'Risque de surcharge non rémunérée (+10 % à +25 % d’heures effectives)',
+      en: 'Uncompensated overtime risk (+10% to +25% effective hours)',
+    },
+    plainImpact: {
+      fr: 'Une convention de forfait-jours n’est valable que si elle s’appuie sur un accord collectif prévoyant un suivi régulier de la charge de travail, le respect des repos quotidiens (11h) et hebdomadaires (35h), et le droit à la déconnexion.',
+      en: 'A forfait-jours arrangement is only valid when backed by formal workload monitoring, mandatory daily/weekly rest periods, and an explicit right to disconnect.',
+    },
+    suggestedRedline: {
+      fr: 'Le forfait annuel de 218 jours s’exerce dans le strict respect des repos quotidiens (11h consécutives) et hebdomadaires (35h), du droit à la déconnexion en dehors des plages ouvrées, et fait l’objet d’un entretien annuel dédié à la charge de travail.',
+      en: 'The annual 218-day forfait strictly respects mandatory daily (11h) and weekly (35h) rest periods, the right to disconnect outside business hours, and an annual workload review.',
+    },
+  },
+
+  // =========================================================================
+  // NDA / GENERAL PLAYBOOK
+  // =========================================================================
+  {
+    id: 'nda-perpetual-confidentiality',
+    contractTypes: ['nda', 'freelance', 'employment'],
+    severity: 'MEDIUM',
+    patterns: [
+      /confidentialit[ée][\s\S]{0,80}(dur[ée]e\s+illimit[ée]e|perp[ée]tuelle|sans\s+limitation\s+de\s+dur[ée]e)/i,
+      /(perpetual|indefinite)\s+confidentiality/i,
+    ],
+    title: {
+      fr: 'Obligation de confidentialité perpétuelle (durée illimitée)',
+      en: 'Perpetual confidentiality obligation (indefinite term)',
+    },
+    articleRefHint: {
+      fr: 'Confidentialité',
+      en: 'Confidentiality',
+    },
+    financialExposure: {
+      fr: 'Risque contentieux sans expiration dans le temps',
+      en: 'Open-ended compliance liability with no sunset date',
+    },
+    plainImpact: {
+      fr: 'Un engagement de confidentialité sans date de fin vous expose indéfiniment à des réclamations, même lorsque les informations sont devenues obsolètes ou publiques.',
+      en: 'An indefinite confidentiality covenant exposes you permanently to claims even after information becomes obsolete or publicly available.',
+    },
+    suggestedRedline: {
+      fr: 'L’obligation de confidentialité demeure en vigueur pendant la durée du contrat et pour une période de trois (3) ans à compter de son expiration, à l’exclusion des informations tombées dans le domaine public ou déjà connues sans faute de la partie réceptrice.',
+      en: 'Confidentiality obligations shall survive for three (3) years following termination of this Agreement, excluding information that enters the public domain without breach.',
+    },
+  },
+];
