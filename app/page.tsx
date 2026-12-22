@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -18,7 +18,12 @@ import { UploadContextPicker } from '@/components/UploadContextPicker';
 import { AuditWorkspace } from '@/components/AuditWorkspace';
 import { NegotiationComposer } from '@/components/NegotiationComposer';
 import { VaultAndBilling } from '@/components/VaultAndBilling';
+import { CommandPalette } from '@/components/CommandPalette';
 import { useToast } from '@/components/ToastProvider';
+import {
+  buildCommandItems,
+  type CommandItem,
+} from '@/lib/domain/command-palette';
 import type { AuditReport, ContractRole, Lang } from '@/lib/types';
 
 type ActiveTab = 'landing' | 'upload' | 'audit' | 'negotiate' | 'vault';
@@ -48,6 +53,11 @@ export default function ClauseGuardPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
   const [loadingStepIndex, setLoadingStepIndex] = useState<number>(0);
+  const [isPaletteOpen, setIsPaletteOpen] = useState<boolean>(false);
+  const [focusedFindingRequest, setFocusedFindingRequest] = useState<{
+    id: string;
+    nonce: number;
+  } | null>(null);
   const toast = useToast();
 
   // Hydrate from localStorage on mount
@@ -293,6 +303,133 @@ export default function ClauseGuardPage() {
     setCredits((prev) => prev + count);
   };
 
+  // Global Cmd+K / Ctrl+K shortcut for Command Palette
+  useEffect(() => {
+    const handleGlobalKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setIsPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, []);
+
+  const commandItems = useMemo(
+    () =>
+      buildCommandItems({
+        lang,
+        activeTab,
+        currentReport,
+        history,
+        credits,
+        zeroRetentionDefault,
+      }),
+    [lang, activeTab, currentReport, history, credits, zeroRetentionDefault]
+  );
+
+  const handleSelectCommand = useCallback(
+    (item: CommandItem) => {
+      switch (item.targetType) {
+        case 'tab': {
+          const target = item.payload as ActiveTab;
+          if (target === 'vault') {
+            setVaultInitialSection('vault');
+          }
+          if (target === 'audit' && !currentReport) {
+            setActiveTab('upload');
+          } else {
+            setActiveTab(target);
+          }
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          break;
+        }
+        case 'billing':
+          setVaultInitialSection('billing');
+          setActiveTab('vault');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          break;
+        case 'privacy':
+          setVaultInitialSection('privacy');
+          setActiveTab('vault');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          break;
+        case 'finding':
+          if (currentReport && item.payload) {
+            setActiveTab('audit');
+            setFocusedFindingRequest({ id: item.payload, nonce: Date.now() });
+          }
+          break;
+        case 'negotiate':
+          if (currentReport) {
+            setActiveTab('negotiate');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+          break;
+        case 'print':
+          if (currentReport) {
+            setActiveTab('audit');
+            window.requestAnimationFrame(() => {
+              window.print();
+            });
+          }
+          break;
+        case 'toggle-lang': {
+          const nextLang: Lang = lang === 'fr' ? 'en' : 'fr';
+          setLang(nextLang);
+          toast.info(
+            nextLang === 'fr'
+              ? 'Interface basculée en Français.'
+              : 'Interface switched to English.'
+          );
+          break;
+        }
+        case 'toggle-zero-retention': {
+          const next = !zeroRetentionDefault;
+          setZeroRetentionDefault(next);
+          toast.info(
+            lang === 'fr'
+              ? next
+                ? 'Mode Zéro Rétention activé par défaut.'
+                : 'Sauvegarde locale dans le coffre-fort activée.'
+              : next
+                ? 'Default Zero-Retention mode enabled.'
+                : 'Local vault persistence enabled.'
+          );
+          break;
+        }
+        case 'select-risks':
+          if (currentReport) {
+            const riskyIds = currentReport.findings
+              .filter((f) => f.severity === 'CRITICAL' || f.severity === 'MEDIUM')
+              .map((f) => f.id);
+            setSelectedIds(riskyIds);
+            setActiveTab('audit');
+            toast.success(
+              lang === 'fr'
+                ? `${riskyIds.length} clause(s) prioritaire(s) sélectionnée(s) pour la négociation.`
+                : `${riskyIds.length} priority finding(s) staged for negotiation.`
+            );
+          }
+          break;
+        case 'open-vault-report': {
+          const targetReport = history.find((r) => r.id === item.payload);
+          if (targetReport) {
+            setCurrentReport(targetReport);
+            const defaultSelected = targetReport.findings
+              .filter((f) => f.severity === 'CRITICAL' || f.severity === 'MEDIUM')
+              .map((f) => f.id);
+            setSelectedIds(defaultSelected);
+            setActiveTab('audit');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+          break;
+        }
+      }
+    },
+    [currentReport, history, lang, toast, zeroRetentionDefault]
+  );
+
   const landingCopy = {
     fr: {
       eyebrow: 'AUDIT CONTRACTUEL INSTANTANÉ • DROIT FR & EU',
@@ -493,6 +630,7 @@ export default function ClauseGuardPage() {
         onTabChange={handleTabChange}
         credits={credits}
         onOpenBilling={handleOpenBilling}
+        onOpenCommandPalette={() => setIsPaletteOpen(true)}
       />
 
       {/* Global Analysis Loading Overlay */}
@@ -786,6 +924,7 @@ export default function ClauseGuardPage() {
                 setActiveTab('negotiate');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
+              focusedFindingRequest={focusedFindingRequest}
             />
           </div>
         )}
@@ -824,6 +963,14 @@ export default function ClauseGuardPage() {
           </div>
         )}
       </main>
+
+      <CommandPalette
+        isOpen={isPaletteOpen}
+        lang={lang}
+        items={commandItems}
+        onClose={() => setIsPaletteOpen(false)}
+        onSelectItem={handleSelectCommand}
+      />
     </div>
   );
 }

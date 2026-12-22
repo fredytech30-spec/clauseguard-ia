@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { FileSearch, ShieldCheck, Vault, Coins, Scale } from 'lucide-react';
+import { FileSearch, ShieldCheck, Vault, Coins, Scale, Search } from 'lucide-react';
 import type { Lang } from '@/lib/types';
 
 export interface NavbarProps {
@@ -11,6 +11,7 @@ export interface NavbarProps {
   onTabChange: (t: 'landing' | 'upload' | 'vault') => void;
   credits: number;
   onOpenBilling: () => void;
+  onOpenCommandPalette?: () => void;
 }
 
 export function Navbar({
@@ -20,6 +21,7 @@ export function Navbar({
   onTabChange,
   credits,
   onOpenBilling,
+  onOpenCommandPalette,
 }: NavbarProps) {
   const isAuditFlow =
     activeTab === 'upload' || activeTab === 'audit' || activeTab === 'negotiate';
@@ -31,6 +33,8 @@ export function Navbar({
       home: 'Accueil',
       creditsLabel: credits > 1 ? 'crédits' : 'crédit',
       zeroRetention: 'Zéro rétention',
+      searchPlaceholder: 'Rechercher…',
+      searchAria: 'Ouvrir la palette de commandes (Cmd+K ou Ctrl+K)',
     },
     en: {
       audit: 'Audit',
@@ -38,6 +42,8 @@ export function Navbar({
       home: 'Home',
       creditsLabel: credits > 1 ? 'credits' : 'credit',
       zeroRetention: 'Zero-retention',
+      searchPlaceholder: 'Search…',
+      searchAria: 'Open command palette (Cmd+K or Ctrl+K)',
     },
   }[lang];
 
@@ -93,8 +99,24 @@ export function Navbar({
             </nav>
           </div>
 
-          {/* Right: Security pill, FR/EN toggle, Credit pill */}
+          {/* Right: Command Palette, Security pill, FR/EN toggle, Credit pill */}
           <div className="flex items-center gap-2 sm:gap-3">
+            {onOpenCommandPalette && (
+              <button
+                type="button"
+                onClick={onOpenCommandPalette}
+                aria-label={copy.searchAria}
+                aria-keyshortcuts="Control+K Meta+K"
+                className="inline-flex items-center gap-2 rounded-md border border-hairline bg-surface px-2.5 py-1 text-xs font-medium text-ink-secondary transition-colors duration-150 hover:border-obsidian/30 hover:bg-stonebg/60 hover:text-obsidian"
+              >
+                <Search className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                <span className="hidden sm:inline">{copy.searchPlaceholder}</span>
+                <kbd className="hidden rounded border border-hairline bg-alabaster px-1.5 py-0.5 font-mono text-[11px] font-medium text-ink-muted md:inline-block">
+                  ⌘K
+                </kbd>
+              </button>
+            )}
+
             <div className="hidden items-center gap-1.5 rounded-full border border-hairline bg-surface px-2.5 py-1 text-xs font-medium text-ink-secondary lg:flex">
               <ShieldCheck className="h-3.5 w-3.5 text-safe" strokeWidth={2} aria-hidden="true" />
               <span>{copy.zeroRetention}</span>

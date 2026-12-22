@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertOctagon,
   AlertTriangle,
@@ -31,6 +31,7 @@ interface AuditWorkspaceProps {
   onToggleSelect: (id: string) => void;
   onBack: () => void;
   onOpenNegotiate: () => void;
+  focusedFindingRequest?: { id: string; nonce: number } | null;
 }
 
 type FilterTab = 'ALL' | RiskSeverity;
@@ -217,6 +218,7 @@ export function AuditWorkspace({
   onToggleSelect,
   onBack,
   onOpenNegotiate,
+  focusedFindingRequest,
 }: AuditWorkspaceProps) {
   const [activeFilter, setActiveFilter] = useState<FilterTab>('ALL');
   const [mobileTab, setMobileTab] = useState<MobileTab>('analysis');
@@ -291,6 +293,29 @@ export function AuditWorkspace({
       }
     });
   };
+
+  // Focus and scroll to a clause requested externally (e.g., via Cmd+K Command Palette)
+  useEffect(() => {
+    if (!focusedFindingRequest) return;
+    const target = report.findings.find((f) => f.id === focusedFindingRequest.id);
+    if (!target) return;
+
+    setActiveFindingId(target.id);
+    setActiveFilter('ALL');
+    setMobileTab('analysis');
+
+    const key = `${target.page}-${target.paragraph}`;
+    requestAnimationFrame(() => {
+      const cardEl = cardRefs.current[target.id];
+      if (cardEl) {
+        cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      const paraEl = paragraphRefs.current[key];
+      if (paraEl) {
+        paraEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+  }, [focusedFindingRequest, report.findings]);
 
   const formattedDate = useMemo(() => {
     try {
