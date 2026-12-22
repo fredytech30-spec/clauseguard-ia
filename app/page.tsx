@@ -10,7 +10,6 @@ import {
   Scale,
   ShieldCheck,
   Sparkles,
-  AlertCircle,
   Loader2,
 } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
@@ -19,6 +18,7 @@ import { UploadContextPicker } from '@/components/UploadContextPicker';
 import { AuditWorkspace } from '@/components/AuditWorkspace';
 import { NegotiationComposer } from '@/components/NegotiationComposer';
 import { VaultAndBilling } from '@/components/VaultAndBilling';
+import { useToast } from '@/components/ToastProvider';
 import type { AuditReport, ContractRole, Lang } from '@/lib/types';
 
 type ActiveTab = 'landing' | 'upload' | 'audit' | 'negotiate' | 'vault';
@@ -48,7 +48,7 @@ export default function ClauseGuardPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
   const [loadingStepIndex, setLoadingStepIndex] = useState<number>(0);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const toast = useToast();
 
   // Hydrate from localStorage on mount
   useEffect(() => {
@@ -143,7 +143,6 @@ export default function ClauseGuardPage() {
         ];
 
   const handleTabChange = (tab: 'landing' | 'upload' | 'vault') => {
-    setErrorMessage(null);
     if (tab === 'vault') {
       setVaultInitialSection('vault');
     }
@@ -152,14 +151,12 @@ export default function ClauseGuardPage() {
   };
 
   const handleOpenBilling = () => {
-    setErrorMessage(null);
     setVaultInitialSection('billing');
     setActiveTab('vault');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleStartFullAudit = (text?: string, role?: ContractRole) => {
-    setErrorMessage(null);
     setPrefillText(text);
     setPrefillRole(role);
     setActiveTab('upload');
@@ -173,13 +170,22 @@ export default function ClauseGuardPage() {
     zeroRetention: boolean;
     redactPii: boolean;
   }) => {
-    setErrorMessage(null);
-
     if (credits <= 0) {
-      setErrorMessage(
+      toast.error(
         lang === 'fr'
-          ? 'Vous n’avez plus de crédits d’audit. Ajoutez un pack depuis la facturation pour continuer.'
-          : 'You have 0 audit credits remaining. Top up a credit pack in Billing to continue.'
+          ? 'Ajoutez un pack depuis la facturation pour lancer un nouvel audit.'
+          : 'Top up a credit pack in Billing to run a new audit.',
+        {
+          id: 'out-of-credits',
+          title:
+            lang === 'fr'
+              ? 'Crédits d’audit épuisés'
+              : 'No audit credits remaining',
+          action: {
+            label: lang === 'fr' ? 'Recharger des crédits' : 'Add credits',
+            onClick: handleOpenBilling,
+          },
+        }
       );
       return;
     }
@@ -230,6 +236,15 @@ export default function ClauseGuardPage() {
       setSelectedIds(defaultSelected);
       setActiveTab('audit');
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      toast.success(
+        lang === 'fr'
+          ? `${report.fileName} — ${report.findings.length} clause(s) analysée(s), score ${Math.round(report.riskScore)}/100.`
+          : `${report.fileName} — ${report.findings.length} finding(s) analyzed, risk score ${Math.round(report.riskScore)}/100.`,
+        {
+          title:
+            lang === 'fr' ? 'Audit contractuel terminé' : 'Contract audit complete',
+        }
+      );
     } catch (err: unknown) {
       const message =
         err instanceof Error
@@ -237,7 +252,9 @@ export default function ClauseGuardPage() {
           : lang === 'fr'
             ? 'Impossible de contacter le moteur d’audit.'
             : 'Unable to reach the audit engine.';
-      setErrorMessage(message);
+      toast.error(message, {
+        title: lang === 'fr' ? 'Échec de l’analyse' : 'Audit failed',
+      });
     } finally {
       setIsAnalyzing(false);
     }
@@ -494,7 +511,7 @@ export default function ClauseGuardPage() {
                 <p className="font-serif text-lg font-semibold text-obsidian">
                   {lang === 'fr' ? 'Audit juridique en cours' : 'Running legal audit'}
                 </p>
-                <p className="font-mono text-[11px] text-obsidian/55">
+                <p className="font-mono text-xs text-ink-muted">
                   {lang === 'fr' ? 'Traitement sécurisé en mémoire vive' : 'Secure volatile RAM processing'}
                 </p>
               </div>
@@ -507,12 +524,12 @@ export default function ClauseGuardPage() {
                 return (
                   <div
                     key={step}
-                    className={`flex items-start gap-2.5 rounded-md border px-3 py-2 text-xs transition-colors ${
+                    className={`flex items-start gap-2.5 rounded-md border px-3 py-2 text-xs transition-colors duration-150 ${
                       isCurrent
                         ? 'border-obsidian/30 bg-stonebg/70 font-medium text-obsidian'
                         : isDone
-                          ? 'border-hairline bg-white text-obsidian/65'
-                          : 'border-transparent bg-transparent text-obsidian/35'
+                          ? 'border-hairline bg-surface text-ink-secondary'
+                          : 'border-transparent bg-transparent text-ink-muted'
                     }`}
                   >
                     <span className="mt-0.5 shrink-0">
@@ -534,7 +551,7 @@ export default function ClauseGuardPage() {
       )}
 
       {/* MAIN CONTENT ROUTER */}
-      <main>
+      <main id="main-content" tabIndex={-1} className="outline-none">
         {/* 1. LANDING PAGE */}
         {activeTab === 'landing' && (
           <div className="pb-24 md:pb-16">
@@ -542,7 +559,7 @@ export default function ClauseGuardPage() {
             <section className="border-b border-hairline bg-alabaster">
               <div className="mx-auto max-w-5xl px-4 pb-14 pt-12 sm:px-6 md:pb-20 md:pt-16">
                 <div className="mx-auto max-w-3xl text-center">
-                  <div className="inline-flex items-center gap-2 rounded-full border border-hairline bg-white px-3 py-1 font-mono text-[11px] font-medium uppercase tracking-wider text-obsidian/70">
+                  <div className="inline-flex items-center gap-2 rounded-full border border-hairline bg-white px-3 py-1 font-mono text-[11px] font-medium uppercase tracking-wider text-ink-secondary">
                     <span className="h-1.5 w-1.5 rounded-full bg-safe" />
                     <span>{landingCopy.eyebrow}</span>
                   </div>
@@ -551,7 +568,7 @@ export default function ClauseGuardPage() {
                     {landingCopy.headline}
                   </h1>
 
-                  <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-obsidian/65 sm:text-lg">
+                  <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-ink-secondary sm:text-lg">
                     {landingCopy.subheadline}
                   </p>
 
@@ -601,7 +618,7 @@ export default function ClauseGuardPage() {
                         <h3 className="mt-3 text-sm font-semibold text-obsidian">
                           {item.title}
                         </h3>
-                        <p className="mt-1.5 text-xs leading-relaxed text-obsidian/65">
+                        <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
                           {item.desc}
                         </p>
                       </div>
@@ -614,7 +631,7 @@ export default function ClauseGuardPage() {
             {/* 3-Step Workflow */}
             <section className="border-b border-hairline bg-alabaster">
               <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 md:py-16">
-                <p className="font-mono text-[11px] font-medium uppercase tracking-widest text-obsidian/55">
+                <p className="font-mono text-[11px] font-medium uppercase tracking-widest text-ink-muted">
                   {landingCopy.workflowEyebrow}
                 </p>
                 <h2 className="mt-2 font-serif text-2xl font-semibold tracking-tight text-obsidian sm:text-3xl">
@@ -627,13 +644,13 @@ export default function ClauseGuardPage() {
                       key={step.num}
                       className="rounded-xl border border-hairline bg-white p-5"
                     >
-                      <span className="font-mono text-xs font-semibold tabular-nums text-obsidian/45">
+                      <span className="font-mono text-xs font-semibold tabular-nums text-ink-muted">
                         {step.num}
                       </span>
                       <h3 className="mt-2.5 text-base font-semibold text-obsidian">
                         {step.title}
                       </h3>
-                      <p className="mt-2 text-sm leading-relaxed text-obsidian/65">
+                      <p className="mt-2 text-sm leading-relaxed text-ink-secondary">
                         {step.desc}
                       </p>
                     </div>
@@ -646,7 +663,7 @@ export default function ClauseGuardPage() {
             <section className="border-b border-hairline bg-white">
               <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 md:py-16">
                 <div className="max-w-2xl">
-                  <p className="font-mono text-[11px] font-medium uppercase tracking-widest text-obsidian/55">
+                  <p className="font-mono text-[11px] font-medium uppercase tracking-widest text-ink-muted">
                     {landingCopy.pricingEyebrow}
                   </p>
                   <h2 className="mt-2 font-serif text-2xl font-semibold tracking-tight text-obsidian sm:text-3xl">
@@ -670,7 +687,7 @@ export default function ClauseGuardPage() {
                             {plan.name}
                           </h3>
                           {plan.highlight && (
-                            <span className="rounded bg-obsidian px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-white">
+                            <span className="rounded bg-obsidian px-2 py-0.5 font-mono text-xs font-medium uppercase tracking-wider text-white">
                               {lang === 'fr' ? 'Populaire' : 'Popular'}
                             </span>
                           )}
@@ -680,12 +697,12 @@ export default function ClauseGuardPage() {
                           <span className="font-serif text-3xl font-semibold tabular-nums text-obsidian">
                             {plan.price}
                           </span>
-                          <span className="font-mono text-xs text-obsidian/55">
+                          <span className="font-mono text-xs text-ink-muted">
                             / {plan.unit}
                           </span>
                         </div>
 
-                        <p className="mt-3 text-xs leading-relaxed text-obsidian/65">
+                        <p className="mt-3 text-xs leading-relaxed text-ink-secondary">
                           {plan.desc}
                         </p>
 
@@ -693,7 +710,7 @@ export default function ClauseGuardPage() {
                           {plan.features.map((feat) => (
                             <li
                               key={feat}
-                              className="flex items-start gap-2 text-xs text-obsidian/80"
+                              className="flex items-start gap-2 text-xs text-ink-body"
                             >
                               <Check
                                 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-safe"
@@ -730,11 +747,11 @@ export default function ClauseGuardPage() {
                     <span className="font-serif text-base font-semibold text-obsidian">
                       ClauseGuard
                     </span>
-                    <span className="font-mono text-[10px] uppercase tracking-widest text-obsidian/50">
+                    <span className="font-mono text-xs uppercase tracking-widest text-ink-muted">
                       IA
                     </span>
                   </div>
-                  <p className="max-w-2xl text-xs leading-relaxed text-obsidian/55">
+                  <p className="max-w-2xl text-xs leading-relaxed text-ink-muted">
                     {landingCopy.disclaimer}
                   </p>
                 </div>
@@ -746,26 +763,6 @@ export default function ClauseGuardPage() {
         {/* 2. UPLOAD & CONTEXT PICKER */}
         {activeTab === 'upload' && (
           <div>
-            {errorMessage && (
-              <div className="mx-auto max-w-5xl px-4 pt-6 sm:px-6">
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#DC2626]/25 bg-[#FEF2F2] px-4 py-3 text-xs font-medium text-[#DC2626]">
-                  <div className="flex items-center gap-2">
-                    <AlertCircle className="h-4 w-4 shrink-0" />
-                    <span>{errorMessage}</span>
-                  </div>
-                  {credits <= 0 && (
-                    <button
-                      type="button"
-                      onClick={handleOpenBilling}
-                      className="rounded-md bg-[#DC2626] px-3 py-1 text-xs font-medium text-white hover:bg-[#DC2626]/90"
-                    >
-                      {lang === 'fr' ? 'Recharger des crédits' : 'Add credits'}
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-
             <UploadContextPicker
               lang={lang}
               initialText={prefillText}

@@ -1,13 +1,63 @@
 @import "tailwindcss";
 
 @theme {
+  /* Surfaces */
   --color-alabaster: #FAFAF9;
+  --color-surface: #FFFFFF;
   --color-stonebg: #F4F3EF;
-  --color-obsidian: #0F172A;
+
+  /* Borders */
   --color-hairline: #E7E5E4;
-  --color-critical: #DC2626;
-  --color-caution: #D97706;
+  --color-hairline-strong: #D6D3D1;
+  --color-border-muted: #CBD5E1;
+  --color-border-input: #CBD5E1;
+
+  /* Ink (WCAG 2.1 AA >= 4.5:1 on alabaster, surface, and stonebg) */
+  --color-obsidian: #0F172A;
+  --color-obsidian-hover: #1E293B;
+  --color-ink-body: #334155;
+  --color-ink-secondary: #334155;
+  --color-ink-muted: #475569;
+  --color-ink-subtle: #57534E;
+
+  /* Semantic Status: Critical (>= 5.6:1 on critical-surface & alabaster) */
+  --color-critical: #B91C1C;
+  --color-critical-text: #B91C1C;
+  --color-critical-strong: #991B1B;
+  --color-critical-ink: #991B1B;
+  --color-critical-bg: #FEF2F2;
+  --color-critical-surface: #FEF2F2;
+  --color-critical-soft: #FEF2F2;
+  --color-critical-surface-hover: #FEE2E2;
+  --color-critical-hover: #FEE2E2;
+  --color-critical-border: #FECACA;
+
+  /* Semantic Status: Caution (Amber #B45309 >= 4.7:1, #92400E >= 6.8:1) */
+  --color-caution: #B45309;
+  --color-caution-strong: #92400E;
+  --color-caution-ink: #92400E;
+  --color-caution-bg: #FFFBEB;
+  --color-caution-surface: #FFFBEB;
+  --color-caution-soft: #FFFBEB;
+  --color-caution-border: #FDE68A;
+
+  /* Semantic Status: Safe (>= 4.8:1 on safe-surface & alabaster) */
   --color-safe: #15803D;
+  --color-safe-strong: #14532D;
+  --color-safe-ink: #14532D;
+  --color-safe-accent: #166534;
+  --color-safe-muted: #166534;
+  --color-safe-bg: #F0FDF4;
+  --color-safe-surface: #F0FDF4;
+  --color-safe-soft: #F0FDF4;
+  --color-safe-border: #BBF7D0;
+  --color-safe-border-strong: #86EFAC;
+  --color-safe-on-dark: #86EFAC;
+
+  /* Semantic Status: Info (>= 6.7:1 on white) */
+  --color-info: #1D4ED8;
+  --color-info-surface: #EFF6FF;
+  --color-info-border: #BFDBFE;
 }
 
 :root {
@@ -15,18 +65,94 @@
 }
 
 body {
-  background-color: #FAFAF9;
-  color: #0F172A;
+  background-color: var(--color-alabaster);
+  color: var(--color-obsidian);
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
+}
+
+/* Systematic WCAG 2.1 AA keyboard focus visibility */
+:focus-visible {
+  outline: 2px solid var(--color-obsidian);
+  outline-offset: 2px;
+}
+
+/* Skip-to-content link for keyboard & screen-reader users */
+.skip-link {
+  position: absolute;
+  top: -9999px;
+  left: 0.75rem;
+  z-index: 100;
+  padding: 0.625rem 1rem;
+  border-radius: 0.375rem;
+  background-color: var(--color-obsidian);
+  color: var(--color-surface);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.2);
+}
+
+.skip-link:focus,
+.skip-link:focus-visible {
+  top: 0.75rem;
+  outline: 2px solid var(--color-caution);
+  outline-offset: 2px;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
+@keyframes toast-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-toast-enter {
+  animation: toast-enter 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Respect user motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .animate-toast-enter {
+    animation: none;
+  }
+}
+
 @media print {
+  @page {
+    size: A4;
+    margin: 14mm 16mm;
+  }
+
+  body {
+    background-color: var(--color-surface);
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
   .no-print {
     display: none !important;
+  }
+
+  article,
+  blockquote {
+    break-inside: avoid;
   }
 }

@@ -187,9 +187,9 @@ export function HeroTryWidget({ lang, onStartFullAudit }: HeroTryWidgetProps) {
   };
 
   const severityBadgeStyles: Record<RiskSeverity, string> = {
-    CRITICAL: 'border-[#DC2626]/25 bg-[#FEF2F2] text-[#DC2626]',
-    MEDIUM: 'border-[#D97706]/25 bg-[#FFFBEB] text-[#D97706]',
-    INFO: 'border-[#15803D]/25 bg-[#F0FDF4] text-[#15803D]',
+    CRITICAL: 'border-critical-border bg-critical-soft text-critical',
+    MEDIUM: 'border-caution-border bg-caution-soft text-caution',
+    INFO: 'border-safe-border bg-safe-soft text-safe',
   };
 
   const severityLabel: Record<RiskSeverity, string> = {
@@ -199,29 +199,30 @@ export function HeroTryWidget({ lang, onStartFullAudit }: HeroTryWidgetProps) {
   };
 
   return (
-    <div className="overflow-hidden rounded-xl border border-hairline bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_rgba(15,23,42,0.04)]">
+    <div className="overflow-hidden rounded-xl border border-hairline bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_rgba(15,23,42,0.04)]">
       {/* Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline bg-stonebg/60 px-4 py-2.5 sm:px-5">
         <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-obsidian" />
-          <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-obsidian/70">
+          <span className="h-2 w-2 rounded-full bg-obsidian" aria-hidden="true" />
+          <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-ink-secondary">
             {copy.widgetEyebrow}
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-[11px] text-obsidian/50">{copy.trySample}</span>
+          <span className="mr-1 text-xs text-ink-muted">{copy.trySample}</span>
           {HERO_SNIPPETS.map((snippet) => {
             const isActive = activeSnippetId === snippet.id && clauseText === snippet.excerpt;
             return (
               <button
                 key={snippet.id}
                 type="button"
+                aria-pressed={isActive}
                 onClick={() => handleSelectSnippet(snippet.id)}
-                className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors duration-150 ${
                   isActive
-                    ? 'border-obsidian bg-obsidian text-white'
-                    : 'border-hairline bg-white text-obsidian/75 hover:border-obsidian/30 hover:text-obsidian'
+                    ? 'border-obsidian bg-obsidian text-surface'
+                    : 'border-hairline bg-surface text-ink-body hover:border-obsidian/30 hover:text-obsidian'
                 }`}
               >
                 {snippet.label[lang]}
@@ -235,6 +236,7 @@ export function HeroTryWidget({ lang, onStartFullAudit }: HeroTryWidgetProps) {
       <div className="p-4 sm:p-5">
         <div className="relative">
           <textarea
+            aria-label={copy.placeholder}
             value={clauseText}
             onChange={(e) => {
               setClauseText(e.target.value);
@@ -242,9 +244,9 @@ export function HeroTryWidget({ lang, onStartFullAudit }: HeroTryWidgetProps) {
             }}
             rows={4}
             placeholder={copy.placeholder}
-            className="w-full resize-none rounded-lg border border-hairline bg-alabaster px-3.5 py-3 font-mono text-[13px] leading-relaxed text-obsidian placeholder:font-sans placeholder:text-obsidian/40 focus:border-obsidian/40 focus:bg-white focus:outline-none"
+            className="w-full resize-none rounded-lg border border-hairline bg-alabaster px-3.5 py-3 font-mono text-[13px] leading-relaxed text-obsidian placeholder:font-sans placeholder:text-ink-muted focus:border-obsidian focus:bg-surface"
           />
-          <span className="pointer-events-none absolute bottom-2.5 right-3 font-mono text-[10px] tabular-nums text-obsidian/40">
+          <span className="pointer-events-none absolute bottom-2.5 right-3 font-mono text-xs tabular-nums text-ink-muted">
             {clauseText.length} {copy.chars}
           </span>
         </div>
@@ -255,14 +257,14 @@ export function HeroTryWidget({ lang, onStartFullAudit }: HeroTryWidgetProps) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span
-                  className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[11px] font-semibold tracking-wide ${severityBadgeStyles[verdict.severity]}`}
+                  className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide ${severityBadgeStyles[verdict.severity]}`}
                 >
                   {verdict.severity === 'CRITICAL' ? (
-                    <ShieldAlert className="h-3 w-3" strokeWidth={2} />
+                    <ShieldAlert className="h-3 w-3" strokeWidth={2} aria-hidden="true" />
                   ) : verdict.severity === 'MEDIUM' ? (
-                    <AlertTriangle className="h-3 w-3" strokeWidth={2} />
+                    <AlertTriangle className="h-3 w-3" strokeWidth={2} aria-hidden="true" />
                   ) : (
-                    <CheckCircle2 className="h-3 w-3" strokeWidth={2} />
+                    <CheckCircle2 className="h-3 w-3" strokeWidth={2} aria-hidden="true" />
                   )}
                   {severityLabel[verdict.severity]}
                 </span>
@@ -271,32 +273,35 @@ export function HeroTryWidget({ lang, onStartFullAudit }: HeroTryWidgetProps) {
                 </span>
               </div>
 
-              <span className="font-mono text-xs font-medium tabular-nums text-obsidian/65">
+              <span className="font-mono text-xs font-medium tabular-nums text-ink-secondary">
                 {verdict.exposure}
               </span>
             </div>
 
-            <p className="mt-2.5 text-sm leading-relaxed text-obsidian/80">
+            <p className="mt-2.5 text-sm leading-relaxed text-ink-body">
               {verdict.impact}
             </p>
 
             {/* Blurred Redline Preview */}
-            <div className="mt-3.5 overflow-hidden rounded-md border border-hairline bg-white">
+            <div className="mt-3.5 overflow-hidden rounded-md border border-hairline bg-surface">
               <div className="flex items-center justify-between border-b border-hairline bg-stonebg/50 px-3 py-1.5">
-                <span className="flex items-center gap-1.5 text-[11px] font-medium text-obsidian/70">
-                  <Sparkles className="h-3 w-3 text-obsidian/60" />
+                <span className="flex items-center gap-1.5 text-xs font-medium text-ink-secondary">
+                  <Sparkles className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
                   {copy.redlineLabel}
                 </span>
-                <span className="inline-flex items-center gap-1 font-mono text-[10px] text-obsidian/55">
-                  <Lock className="h-2.5 w-2.5" />
+                <span className="inline-flex items-center gap-1 font-mono text-xs text-ink-muted">
+                  <Lock className="h-3 w-3" aria-hidden="true" />
                   {copy.lockedHint}
                 </span>
               </div>
               <div className="relative px-3.5 py-3">
-                <p className="select-none font-mono text-xs leading-relaxed text-safe blur-[3.5px]">
+                <p
+                  aria-hidden="true"
+                  className="select-none font-mono text-xs leading-relaxed text-safe blur-[3.5px]"
+                >
                   {verdict.blurredRedline}
                 </p>
-                <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/10 via-white/25 to-white/60" />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-surface/10 via-surface/25 to-surface/60" />
               </div>
             </div>
           </div>
@@ -304,7 +309,7 @@ export function HeroTryWidget({ lang, onStartFullAudit }: HeroTryWidgetProps) {
 
         {/* Primary CTA */}
         <div className="mt-4 flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center">
-          <p className="text-xs text-obsidian/55">
+          <p className="text-xs text-ink-muted">
             {lang === 'fr'
               ? 'Citations vérifiées mot-pour-mot • Aucun entraînement IA sur vos données'
               : 'Word-for-word verified citations • Zero AI training on your contracts'}
@@ -314,10 +319,10 @@ export function HeroTryWidget({ lang, onStartFullAudit }: HeroTryWidgetProps) {
             onClick={() =>
               onStartFullAudit(clauseText.trim() || undefined, verdict?.inferredRole ?? selectedRole)
             }
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-obsidian px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-obsidian/90"
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-obsidian px-4 py-2.5 text-sm font-medium text-surface transition-colors duration-150 hover:bg-obsidian-hover"
           >
             <span>{copy.cta}</span>
-            <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
+            <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
           </button>
         </div>
       </div>

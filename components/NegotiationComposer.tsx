@@ -63,18 +63,18 @@ const TONES: Array<{
 function getSeverityBadge(severity: RiskSeverity) {
   if (severity === 'CRITICAL') {
     return {
-      cls: 'border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]',
+      cls: 'border-critical-border bg-critical-surface text-critical',
       icon: AlertOctagon,
     };
   }
   if (severity === 'MEDIUM') {
     return {
-      cls: 'border-[#FDE68A] bg-[#FFFBEB] text-[#D97706]',
+      cls: 'border-caution-border bg-caution-surface text-caution',
       icon: AlertTriangle,
     };
   }
   return {
-    cls: 'border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]',
+    cls: 'border-safe-border bg-safe-surface text-safe',
     icon: CheckCircle2,
   };
 }
@@ -168,15 +168,15 @@ export function NegotiationComposer({
   }, [subject, body]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#FAFAF9] text-[#0F172A]">
+    <div className="flex min-h-screen flex-col bg-alabaster text-obsidian">
       {/* Top Header */}
-      <header className="sticky top-0 z-30 border-b border-[#E7E5E4] bg-[#FFFFFF]/95 backdrop-blur-sm">
+      <header className="sticky top-0 z-30 border-b border-hairline bg-surface/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={onBack}
-              className="print:hidden inline-flex h-8 items-center gap-1.5 rounded-md border border-[#E7E5E4] bg-[#FFFFFF] px-2.5 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F4F3EF]"
+              className="print:hidden inline-flex h-8 items-center gap-1.5 rounded-md border border-hairline bg-surface px-2.5 text-xs font-medium text-obsidian transition-colors duration-150 hover:bg-stonebg"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>{lang === 'fr' ? 'Retour à l’audit' : 'Back to Audit'}</span>
@@ -184,14 +184,14 @@ export function NegotiationComposer({
 
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <Scale className="h-4 w-4 shrink-0 text-[#0F172A]" />
-                <h1 className="truncate text-sm font-semibold tracking-tight text-[#0F172A] sm:text-base">
+                <Scale className="h-4 w-4 shrink-0 text-obsidian" />
+                <h1 className="truncate text-sm font-semibold tracking-tight text-obsidian sm:text-base">
                   {lang === 'fr'
                     ? 'Compositeur de Négociation & Redlines'
                     : 'Negotiation & Redline Composer'}
                 </h1>
               </div>
-              <p className="truncate text-[11px] text-[#57534E]">
+              <p className="truncate text-xs text-ink-subtle">
                 {report.fileName} ·{' '}
                 <span className="tabular-nums">
                   {activeFindings.length}{' '}
@@ -212,11 +212,11 @@ export function NegotiationComposer({
             <button
               type="button"
               onClick={handleCopyEmail}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#0F172A] px-3 text-xs font-medium text-[#FFFFFF] transition-colors hover:bg-[#1E293B]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-obsidian px-3 text-xs font-medium text-surface transition-colors duration-150 hover:bg-obsidian-hover"
             >
               {copiedEmail ? (
                 <>
-                  <Check className="h-3.5 w-3.5 text-[#86EFAC]" />
+                  <Check className="h-3.5 w-3.5 text-safe-border-strong" />
                   <span>{lang === 'fr' ? 'Email copié' : 'Email Copied'}</span>
                 </>
               ) : (
@@ -229,7 +229,7 @@ export function NegotiationComposer({
 
             <a
               href={mailtoHref}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#E7E5E4] bg-[#FFFFFF] px-3 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F4F3EF]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-hairline bg-surface px-3 text-xs font-medium text-obsidian transition-colors duration-150 hover:bg-stonebg"
             >
               <Mail className="h-3.5 w-3.5" />
               <span>{lang === 'fr' ? 'Ouvrir mailto:' : 'Open mailto:'}</span>
@@ -238,7 +238,7 @@ export function NegotiationComposer({
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#E7E5E4] bg-[#FFFFFF] px-3 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F4F3EF]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-hairline bg-surface px-3 text-xs font-medium text-obsidian transition-colors duration-150 hover:bg-stonebg"
             >
               <Printer className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">
@@ -250,28 +250,28 @@ export function NegotiationComposer({
       </header>
 
       {/* Main 2-Column Layout: 30% Clause Checklist / 70% Composer + Redlines */}
-      <main className="mx-auto grid w-full max-w-[1500px] flex-1 grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[30%_70%]">
+      <div className="mx-auto grid w-full max-w-[1500px] flex-1 grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[30%_70%]">
         {/* LEFT COLUMN (30%): Clause Checklist */}
         <aside className="print:hidden space-y-3">
-          <div className="rounded-lg border border-[#E7E5E4] bg-[#FFFFFF]">
-            <div className="flex items-center justify-between border-b border-[#E7E5E4] bg-[#FAFAF9] px-4 py-3">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#57534E]">
+          <div className="rounded-lg border border-hairline bg-surface">
+            <div className="flex items-center justify-between border-b border-hairline bg-alabaster px-4 py-3">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
                 {lang === 'fr' ? 'Clauses à négocier' : 'Clauses to Negotiate'}
               </h2>
-              <span className="font-mono text-xs font-semibold text-[#0F172A] tabular-nums">
+              <span className="font-mono text-xs font-semibold text-obsidian tabular-nums">
                 {selectedIds.length}/{report.findings.length}
               </span>
             </div>
 
             {selectedIds.length === 0 && (
-              <div className="border-b border-[#FDE68A] bg-[#FFFBEB] px-4 py-2 text-[11px] text-[#92400E]">
+              <div className="border-b border-caution-border bg-caution-surface px-4 py-2 text-xs text-caution-strong">
                 {lang === 'fr'
                   ? 'Aucune clause cochée : les clauses critiques prioritaires sont incluses par défaut.'
                   : 'No clauses checked: top critical findings are included by default.'}
               </div>
             )}
 
-            <div className="divide-y divide-[#E7E5E4]">
+            <div className="divide-y divide-hairline">
               {report.findings.map((finding) => {
                 const isChecked = selectedIds.includes(finding.id);
                 const sev = getSeverityBadge(finding.severity);
@@ -280,32 +280,32 @@ export function NegotiationComposer({
                 return (
                   <label
                     key={finding.id}
-                    className={`flex cursor-pointer items-start gap-3 px-4 py-3 transition-colors hover:bg-[#FAFAF9] ${
-                      isChecked ? 'bg-[#FAFAF9]' : ''
+                    className={`flex cursor-pointer items-start gap-3 px-4 py-3 transition-colors duration-150 hover:bg-alabaster ${
+                      isChecked ? 'bg-alabaster' : ''
                     }`}
                   >
                     <input
                       type="checkbox"
                       checked={isChecked}
                       onChange={() => onToggleSelect(finding.id)}
-                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#CBD5E1] accent-[#0F172A]"
+                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-border-muted accent-obsidian"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
-                          className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${sev.cls}`}
+                          className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs font-semibold ${sev.cls}`}
                         >
                           <SevIcon className="h-2.5 w-2.5" />
                           {finding.severity}
                         </span>
-                        <span className="font-mono text-[10px] text-[#78716C]">
+                        <span className="font-mono text-xs text-ink-muted">
                           {finding.articleRef}
                         </span>
                       </div>
-                      <p className="mt-1 text-xs font-medium leading-snug text-[#0F172A]">
+                      <p className="mt-1 text-xs font-medium leading-snug text-obsidian">
                         {finding.title}
                       </p>
-                      <p className="mt-0.5 text-[11px] text-[#57534E] tabular-nums">
+                      <p className="mt-0.5 text-xs text-ink-subtle tabular-nums">
                         {finding.financialExposure}
                       </p>
                     </div>
@@ -319,14 +319,14 @@ export function NegotiationComposer({
         {/* RIGHT COLUMN (70%): Tone Control + Email Composer + Integrated Redline Diffs */}
         <section className="space-y-6">
           {/* Email Composer Card */}
-          <div className="rounded-lg border border-[#E7E5E4] bg-[#FFFFFF]">
+          <div className="rounded-lg border border-hairline bg-surface">
             {/* Segmented Tone Control Header */}
-            <div className="flex flex-col justify-between gap-3 border-b border-[#E7E5E4] bg-[#FAFAF9] px-5 py-4 sm:flex-row sm:items-center">
+            <div className="flex flex-col justify-between gap-3 border-b border-hairline bg-alabaster px-5 py-4 sm:flex-row sm:items-center">
               <div>
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#57534E]">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
                   {lang === 'fr' ? 'Ton de la négociation' : 'Negotiation Tone'}
                 </h2>
-                <p className="mt-0.5 text-[11px] text-[#78716C]">
+                <p className="mt-0.5 text-xs text-ink-muted">
                   {lang === 'fr'
                     ? TONES.find((t) => t.id === tone)?.descFr
                     : TONES.find((t) => t.id === tone)?.descEn}
@@ -336,7 +336,7 @@ export function NegotiationComposer({
               <div className="print:hidden flex items-center gap-2">
                 <div
                   role="tablist"
-                  className="inline-flex rounded-md border border-[#E7E5E4] bg-[#F4F3EF] p-0.5"
+                  className="inline-flex rounded-md border border-hairline bg-stonebg p-0.5"
                 >
                   {TONES.map((item) => {
                     const isActive = tone === item.id;
@@ -347,10 +347,10 @@ export function NegotiationComposer({
                         aria-selected={isActive}
                         type="button"
                         onClick={() => setTone(item.id)}
-                        className={`rounded px-3 py-1.5 text-xs font-medium transition-colors ${
+                        className={`rounded px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
                           isActive
-                            ? 'bg-[#FFFFFF] text-[#0F172A] shadow-sm'
-                            : 'text-[#57534E] hover:text-[#0F172A]'
+                            ? 'bg-surface text-obsidian shadow-sm'
+                            : 'text-ink-subtle hover:text-obsidian'
                         }`}
                       >
                         {lang === 'fr' ? item.labelFr : item.labelEn}
@@ -364,7 +364,7 @@ export function NegotiationComposer({
                     type="button"
                     onClick={handleResetDraft}
                     title={lang === 'fr' ? 'Réinitialiser le brouillon' : 'Reset draft'}
-                    className="inline-flex h-8 items-center gap-1 rounded-md border border-[#E7E5E4] bg-[#FFFFFF] px-2.5 text-xs font-medium text-[#57534E] hover:bg-[#F4F3EF] hover:text-[#0F172A]"
+                    className="inline-flex h-8 items-center gap-1 rounded-md border border-hairline bg-surface px-2.5 text-xs font-medium text-ink-subtle hover:bg-stonebg hover:text-obsidian"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">
@@ -380,7 +380,7 @@ export function NegotiationComposer({
               <div>
                 <label
                   htmlFor="negotiation-subject"
-                  className="block text-[11px] font-semibold uppercase tracking-wider text-[#78716C]"
+                  className="block text-[11px] font-semibold uppercase tracking-wider text-ink-muted"
                 >
                   {lang === 'fr' ? 'Objet de l’email' : 'Email Subject'}
                 </label>
@@ -392,14 +392,14 @@ export function NegotiationComposer({
                     setSubject(e.target.value);
                     setIsDirty(true);
                   }}
-                  className="mt-1.5 w-full rounded-md border border-[#E7E5E4] bg-[#FAFAF9] px-3 py-2 text-sm font-medium text-[#0F172A] transition-colors focus:border-[#0F172A] focus:bg-[#FFFFFF] focus:outline-none"
+                  className="mt-1.5 w-full rounded-md border border-hairline bg-alabaster px-3 py-2 text-sm font-medium text-obsidian transition-colors duration-150 focus:border-obsidian focus:bg-surface"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="negotiation-body"
-                  className="block text-[11px] font-semibold uppercase tracking-wider text-[#78716C]"
+                  className="block text-[11px] font-semibold uppercase tracking-wider text-ink-muted"
                 >
                   {lang === 'fr' ? 'Corps du message' : 'Message Body'}
                 </label>
@@ -411,7 +411,7 @@ export function NegotiationComposer({
                     setBody(e.target.value);
                     setIsDirty(true);
                   }}
-                  className="mt-1.5 w-full resize-y rounded-md border border-[#E7E5E4] bg-[#FAFAF9] px-3.5 py-3 text-[13px] leading-relaxed text-[#0F172A] transition-colors focus:border-[#0F172A] focus:bg-[#FFFFFF] focus:outline-none"
+                  className="mt-1.5 w-full resize-y rounded-md border border-hairline bg-alabaster px-3.5 py-3 text-[13px] leading-relaxed text-obsidian transition-colors duration-150 focus:border-obsidian focus:bg-surface"
                 />
               </div>
             </div>
@@ -420,12 +420,12 @@ export function NegotiationComposer({
           {/* Integrated Redline Diff Per Selected Clause */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#57534E]">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
                 {lang === 'fr'
                   ? `Comparatif Redline par clause (${activeFindings.length})`
                   : `Clause-by-Clause Redline Diff (${activeFindings.length})`}
               </h2>
-              <span className="text-[11px] text-[#78716C]">
+              <span className="text-xs text-ink-muted">
                 {lang === 'fr'
                   ? 'Prêt à copier-coller dans Word / Google Docs'
                   : 'Ready to paste into Word / Google Docs'}
@@ -439,17 +439,17 @@ export function NegotiationComposer({
               return (
                 <div
                   key={finding.id}
-                  className="overflow-hidden rounded-lg border border-[#E7E5E4] bg-[#FFFFFF]"
+                  className="overflow-hidden rounded-lg border border-hairline bg-surface"
                 >
                   {/* Clause Header */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7E5E4] bg-[#FAFAF9] px-4 py-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline bg-alabaster px-4 py-2.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${sev.cls}`}
+                        className={`rounded border px-1.5 py-0.5 font-mono text-xs font-semibold ${sev.cls}`}
                       >
                         {finding.articleRef}
                       </span>
-                      <h3 className="text-xs font-semibold text-[#0F172A]">
+                      <h3 className="text-xs font-semibold text-obsidian">
                         {finding.title}
                       </h3>
                     </div>
@@ -457,18 +457,18 @@ export function NegotiationComposer({
                     <button
                       type="button"
                       onClick={() => handleCopyClause(finding)}
-                      className="print:hidden inline-flex items-center gap-1.5 rounded-md border border-[#E7E5E4] bg-[#FFFFFF] px-2.5 py-1 text-[11px] font-medium text-[#0F172A] transition-colors hover:bg-[#F4F3EF]"
+                      className="print:hidden inline-flex items-center gap-1.5 rounded-md border border-hairline bg-surface px-2.5 py-1 text-xs font-medium text-obsidian transition-colors duration-150 hover:bg-stonebg"
                     >
                       {isCopied ? (
                         <>
-                          <Check className="h-3 w-3 text-[#15803D]" />
-                          <span className="text-[#15803D]">
+                          <Check className="h-3 w-3 text-safe" />
+                          <span className="text-safe">
                             {lang === 'fr' ? 'Copié' : 'Copied'}
                           </span>
                         </>
                       ) : (
                         <>
-                          <Copy className="h-3 w-3 text-[#57534E]" />
+                          <Copy className="h-3 w-3 text-ink-subtle" />
                           <span>
                             {lang === 'fr' ? 'Copier la rédaction' : 'Copy Redline'}
                           </span>
@@ -477,44 +477,44 @@ export function NegotiationComposer({
                     </button>
                   </div>
 
-                  {/* Redline Diff Body: Actuel (#FEF2F2 strikethrough) -> Proposé (#F0FDF4) */}
-                  <div className="grid grid-cols-1 divide-y divide-[#E7E5E4] md:grid-cols-2 md:divide-x md:divide-y-0">
+                  {/* Redline Diff Body: Actuel (critical-surface strikethrough) -> Proposé (safe-surface) */}
+                  <div className="grid grid-cols-1 divide-y divide-hairline md:grid-cols-2 md:divide-x md:divide-y-0">
                     {/* Actuel / Current */}
-                    <div className="bg-[#FEF2F2]/60 p-4">
+                    <div className="bg-critical-surface/60 p-4">
                       <div className="mb-1.5 flex items-center justify-between">
-                        <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#DC2626]">
+                        <span className="font-mono text-xs font-semibold uppercase tracking-wider text-critical">
                           {lang === 'fr' ? 'Actuel' : 'Current'}
                         </span>
                         {!finding.isMissingClause && (
-                          <span className="font-mono text-[10px] text-[#991B1B] tabular-nums">
+                          <span className="font-mono text-xs text-critical-strong tabular-nums">
                             P.{finding.page} · §{finding.paragraph}
                           </span>
                         )}
                       </div>
                       {finding.isMissingClause || !finding.exactQuote ? (
-                        <p className="text-xs italic text-[#991B1B]">
+                        <p className="text-xs italic text-critical-strong">
                           {lang === 'fr'
                             ? 'Clause actuellement absente du document.'
                             : 'Clause currently absent from the contract.'}
                         </p>
                       ) : (
-                        <p className="text-xs leading-relaxed text-[#991B1B] line-through decoration-[#DC2626]/70">
+                        <p className="text-xs leading-relaxed text-critical-strong line-through decoration-critical/70">
                           {finding.exactQuote}
                         </p>
                       )}
                     </div>
 
                     {/* Proposé / Proposed */}
-                    <div className="bg-[#F0FDF4]/70 p-4">
+                    <div className="bg-safe-surface/70 p-4">
                       <div className="mb-1.5 flex items-center justify-between">
-                        <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#15803D]">
+                        <span className="font-mono text-xs font-semibold uppercase tracking-wider text-safe">
                           {lang === 'fr' ? 'Proposé' : 'Proposed'}
                         </span>
-                        <span className="font-mono text-[10px] text-[#166534]">
+                        <span className="font-mono text-xs text-safe-accent">
                           {lang === 'fr' ? 'Équilibré' : 'Balanced'}
                         </span>
                       </div>
-                      <p className="text-xs leading-relaxed text-[#14532D]">
+                      <p className="text-xs leading-relaxed text-safe-strong">
                         {finding.suggestedRedline}
                       </p>
                     </div>
@@ -524,10 +524,10 @@ export function NegotiationComposer({
             })}
           </div>
         </section>
-      </main>
+      </div>
 
       {/* Permanent Subtle Anti-UPL Legal Disclaimer Footer */}
-      <footer className="border-t border-[#E7E5E4] bg-[#FFFFFF] px-4 py-2.5 text-center text-[11px] leading-relaxed text-[#78716C]">
+      <footer className="border-t border-hairline bg-surface px-4 py-2.5 text-center text-xs leading-relaxed text-ink-muted">
         {lang === 'fr'
           ? 'Avertissement : ClauseGuard IA fournit une analyse informative et une aide à la rédaction contractuelle. Cet outil ne constitue pas un conseil juridique au sens de la loi du 31 décembre 1971 et ne remplace pas un avocat inscrit au barreau.'
           : 'Disclaimer: ClauseGuard IA provides informational contract analysis and drafting assistance. This tool does not constitute legal advice or legal representation and does not replace a licensed attorney.'}

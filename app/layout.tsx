@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { ToastProvider } from '@/components/ToastProvider';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -15,7 +16,10 @@ export default function RootLayout({
   return (
     <html lang="fr">
       <body className="min-h-screen bg-alabaster text-obsidian font-sans antialiased selection:bg-obsidian/10 selection:text-obsidian">
-        {children}
+        <a href="#main-content" className="skip-link">
+          Aller au contenu principal
+        </a>
+        <ToastProvider>{children}</ToastProvider>
       </body>
     </html>
   );
