@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Crosshair,
   EyeOff,
+  FileDiff,
   FileText,
   Lock,
   Printer,
@@ -15,6 +16,8 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
+import { ContractDiffView } from '@/components/ContractDiffView';
+import { computeContractRedlineComparison } from '@/lib/domain/diff-engine';
 import type {
   AuditReport,
   ContractRole,
@@ -36,6 +39,7 @@ interface AuditWorkspaceProps {
 
 type FilterTab = 'ALL' | RiskSeverity;
 type MobileTab = 'analysis' | 'document';
+type WorkspaceView = 'audit' | 'diff';
 
 const ROLE_LABELS: Record<Lang, Record<ContractRole, string>> = {
   fr: {
@@ -222,6 +226,7 @@ export function AuditWorkspace({
 }: AuditWorkspaceProps) {
   const [activeFilter, setActiveFilter] = useState<FilterTab>('ALL');
   const [mobileTab, setMobileTab] = useState<MobileTab>('analysis');
+  const [workspaceView, setWorkspaceView] = useState<WorkspaceView>('audit');
   const [activeFindingId, setActiveFindingId] = useState<string | null>(
     report.findings[0]?.id ?? null
   );
@@ -262,6 +267,11 @@ export function AuditWorkspace({
     return report.findings.filter((f) => f.severity === activeFilter);
   }, [report.findings, activeFilter]);
 
+  const projectedDelta = useMemo(
+    () => computeContractRedlineComparison(report, selectedIds).scoreDelta,
+    [report, selectedIds]
+  );
+
   const scoreMeta = getScoreMeta(report.riskScore, lang);
   const clampedScore = Math.max(0, Math.min(100, Math.round(report.riskScore)));
   const radius = 34;
@@ -269,6 +279,7 @@ export function AuditWorkspace({
   const dashOffset = circumference - (clampedScore / 100) * circumference;
 
   const handleLocateInDocument = (finding: RiskFinding) => {
+    setWorkspaceView('audit');
     setActiveFindingId(finding.id);
     setMobileTab('document');
     const key = `${finding.page}-${finding.paragraph}`;
@@ -281,6 +292,7 @@ export function AuditWorkspace({
   };
 
   const handleJumpToCard = (finding: RiskFinding) => {
+    setWorkspaceView('audit');
     setActiveFindingId(finding.id);
     if (activeFilter !== 'ALL' && activeFilter !== finding.severity) {
       setActiveFilter('ALL');
@@ -300,6 +312,7 @@ export function AuditWorkspace({
     const target = report.findings.find((f) => f.id === focusedFindingRequest.id);
     if (!target) return;
 
+    setWorkspaceView('audit');
     setActiveFindingId(target.id);
     setActiveFilter('ALL');
     setMobileTab('analysis');
@@ -383,8 +396,49 @@ export function AuditWorkspace({
             </div>
           </div>
 
-          {/* Right: Security Badges + Print + Primary Negotiate CTA */}
+          {/* Right: View Switcher + Security Badges + Print + Primary Negotiate CTA */}
           <div className="flex flex-wrap items-center gap-2">
+            {/* Audit vs Redline V1/V2 View Switcher */}
+            <div
+              role="tablist"
+              aria-label={lang === 'fr' ? 'Mode de vue de l’audit' : 'Audit view mode'}
+              className="print:hidden inline-flex rounded-md border border-hairline bg-stonebg p-0.5"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={workspaceView === 'audit'}
+                onClick={() => setWorkspaceView('audit')}
+                className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors duration-150 ${
+                  workspaceView === 'audit'
+                    ? 'bg-surface text-obsidian shadow-sm'
+                    : 'text-ink-subtle hover:text-obsidian'
+                }`}
+              >
+                <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{lang === 'fr' ? 'Audit' : 'Audit'}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={workspaceView === 'diff'}
+                onClick={() => setWorkspaceView('diff')}
+                className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors duration-150 ${
+                  workspaceView === 'diff'
+                    ? 'bg-surface text-obsidian shadow-sm'
+                    : 'text-ink-subtle hover:text-obsidian'
+                }`}
+              >
+                <FileDiff className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{lang === 'fr' ? 'Redline V1/V2' : 'V1/V2 Diff'}</span>
+                {projectedDelta < 0 && (
+                  <span className="rounded bg-safe-surface px-1.5 py-0.5 font-mono text-[11px] font-semibold text-safe tabular-nums">
+                    {projectedDelta}
+                  </span>
+                )}
+              </button>
+            </div>
+
             {report.zeroRetention && (
               <span
                 title={
@@ -432,35 +486,48 @@ export function AuditWorkspace({
         </div>
 
         {/* Mobile Tab Switcher */}
-        <div className="print:hidden flex border-t border-hairline bg-alabaster lg:hidden">
-          <button
-            type="button"
-            onClick={() => setMobileTab('analysis')}
-            className={`flex-1 py-2.5 text-center text-xs font-semibold transition-colors duration-150 ${
-              mobileTab === 'analysis'
-                ? 'border-b-2 border-obsidian bg-surface text-obsidian'
-                : 'text-ink-subtle'
-            }`}
-          >
-            {lang === 'fr' ? `Analyse (${counts.all})` : `Analysis (${counts.all})`}
-          </button>
-          <button
-            type="button"
-            onClick={() => setMobileTab('document')}
-            className={`flex-1 py-2.5 text-center text-xs font-semibold transition-colors duration-150 ${
-              mobileTab === 'document'
-                ? 'border-b-2 border-obsidian bg-surface text-obsidian'
-                : 'text-ink-subtle'
-            }`}
-          >
-            {lang === 'fr'
-              ? `Document (${report.paragraphs.length} §)`
-              : `Document (${report.paragraphs.length} §)`}
-          </button>
-        </div>
+        {workspaceView === 'audit' && (
+          <div className="print:hidden flex border-t border-hairline bg-alabaster lg:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileTab('analysis')}
+              className={`flex-1 py-2.5 text-center text-xs font-semibold transition-colors duration-150 ${
+                mobileTab === 'analysis'
+                  ? 'border-b-2 border-obsidian bg-surface text-obsidian'
+                  : 'text-ink-subtle'
+              }`}
+            >
+              {lang === 'fr' ? `Analyse (${counts.all})` : `Analysis (${counts.all})`}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileTab('document')}
+              className={`flex-1 py-2.5 text-center text-xs font-semibold transition-colors duration-150 ${
+                mobileTab === 'document'
+                  ? 'border-b-2 border-obsidian bg-surface text-obsidian'
+                  : 'text-ink-subtle'
+              }`}
+            >
+              {lang === 'fr'
+                ? `Document (${report.paragraphs.length} §)`
+                : `Document (${report.paragraphs.length} §)`}
+            </button>
+          </div>
+        )}
       </header>
 
-      {/* Main Split-Screen Workspace: 55% Document / 45% Audit Panel on Desktop */}
+      {/* Main Content: Redline V1 vs V2 Diff View OR Split-Screen Audit Workspace */}
+      {workspaceView === 'diff' ? (
+        <ContractDiffView
+          lang={lang}
+          report={report}
+          selectedIds={selectedIds}
+          onToggleSelect={onToggleSelect}
+          onLocateFinding={handleLocateInDocument}
+          onOpenNegotiate={onOpenNegotiate}
+          onBackToAudit={() => setWorkspaceView('audit')}
+        />
+      ) : (
       <div className="mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 lg:grid-cols-[55%_45%]">
         {/* LEFT PANEL (55%): Indexed Document Viewer */}
         <section
@@ -798,6 +865,7 @@ export function AuditWorkspace({
           </div>
         </section>
       </div>
+      )}
 
       {/* Mobile Sticky Bottom Negotiate CTA */}
       <div className="print:hidden fixed inset-x-0 bottom-0 z-30 border-t border-hairline bg-surface/95 px-4 py-3 backdrop-blur-sm lg:hidden">

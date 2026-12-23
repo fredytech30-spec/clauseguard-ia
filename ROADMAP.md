@@ -13,7 +13,7 @@
 - [ ] [P3-PDF] Améliorer l'extraction PDF côté client avec comptage réel des pages et détection explicite de PDF scanné — `lib/services/pdf-extractor.ts`, `components/UploadContextPicker.tsx`
 - [x] [P4-UX] Créer le système de Toasts flottants zéro-CLS (`aria-live="polite"`) et remplacer tout bandeau inline — `components/ToastProvider.tsx`, `components/VaultAndBilling.tsx`, `app/page.tsx`
 - [x] [P4-UX] Créer la Command Palette globale `Cmd+K` / `Ctrl+K` (recherche clauses, actions rapides, focus trap) — `components/CommandPalette.tsx`, `components/Navbar.tsx`, `app/page.tsx`
-- [ ] [P4-UX] Implémenter le moteur de diff mot-à-mot LCS et la vue Redline V1 vs V2 Side-by-Side avec delta de score — `lib/domain/diff-engine.ts`, `components/ContractDiffView.tsx`, `components/AuditWorkspace.tsx`
+- [x] [P4-UX] Implémenter le moteur de diff mot-à-mot LCS et la vue Redline V1 vs V2 Side-by-Side avec delta de score — `lib/domain/diff-engine.ts`, `components/ContractDiffView.tsx`, `components/AuditWorkspace.tsx`
 - [ ] [P4-UX] Ajouter le panneau de télémétrie des risques par catégorie et le tiroir « Méthodologie du Score » — `components/RiskTelemetryPanel.tsx`, `components/AuditWorkspace.tsx`
 - [ ] [P4-UX] Ajouter les raccourcis clavier power-user (`J`/`K`, `X`, `L`, `N`, `D`, `?`) dans l'AuditWorkspace — `hooks/useAuditShortcuts.ts`, `components/ShortcutsModal.tsx`, `components/AuditWorkspace.tsx`
 - [ ] [P4-UX] Ajouter le Playbook Studio personnalisable (plafond responsabilité, délais paiement, PI) persisté en `localStorage` — `components/PlaybookEditor.tsx`, `components/VaultAndBilling.tsx`, `lib/services/audit-orchestrator.ts`
