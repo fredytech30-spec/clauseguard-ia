@@ -13,7 +13,17 @@ import {
   Trash2,
   Zap,
 } from 'lucide-react';
-import type { AuditReport, ContractRole, Lang } from '@/lib/types';
+import type {
+  AuditReport,
+  ContractRole,
+  Lang,
+  VaultSection,
+} from '@/lib/types';
+import {
+  DEMO_TOP_UP_CREDITS,
+  getLocalizedPricingPlans,
+  type LocalizedPlanView,
+} from '@/lib/domain/plans';
 import { useToast } from '@/components/ToastProvider';
 
 interface VaultAndBillingProps {
@@ -26,10 +36,8 @@ interface VaultAndBillingProps {
   onDeleteReport: (id: string) => void;
   onPurgeAll: () => void;
   onAddCredits: (n: number) => void;
-  initialSection?: 'vault' | 'privacy' | 'billing';
+  initialSection?: VaultSection;
 }
-
-type SectionKey = 'vault' | 'privacy' | 'billing';
 
 const ROLE_SHORT: Record<Lang, Record<ContractRole, string>> = {
   fr: {
@@ -68,9 +76,10 @@ export function VaultAndBilling({
   onAddCredits,
   initialSection = 'vault',
 }: VaultAndBillingProps) {
-  const [activeSection, setActiveSection] = useState<SectionKey>(initialSection);
+  const [activeSection, setActiveSection] = useState<VaultSection>(initialSection);
   const [confirmPurge, setConfirmPurge] = useState(false);
   const toast = useToast();
+  const plans = getLocalizedPricingPlans(lang);
 
   const handlePurge = () => {
     onPurgeAll();
@@ -98,6 +107,10 @@ export function VaultAndBilling({
         ? `+${amount} crédits ajoutés (${label} · Démo).`
         : `+${amount} credits added (${label} · Demo).`
     );
+  };
+
+  const handleSelectPlan = (plan: LocalizedPlanView) => {
+    handleTopUp(plan.credits, `${plan.name} · ${plan.priceFormatted}`);
   };
 
   const formatDate = (iso: string) => {
@@ -436,153 +449,95 @@ export function VaultAndBilling({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => handleTopUp(5, 'Demo Top-up')}
+                onClick={() =>
+                  handleTopUp(
+                    DEMO_TOP_UP_CREDITS,
+                    lang === 'fr' ? 'Recharge démo' : 'Demo Top-up'
+                  )
+                }
                 className="inline-flex items-center gap-1.5 rounded-md bg-obsidian px-3.5 py-2 text-xs font-medium text-surface transition-colors duration-150 hover:bg-obsidian-hover"
               >
                 <Plus className="h-3.5 w-3.5" />
-                {lang === 'fr' ? '+5 crédits (Démo)' : '+5 Demo Credits'}
+                {lang === 'fr'
+                  ? `+${DEMO_TOP_UP_CREDITS} crédits (Démo)`
+                  : `+${DEMO_TOP_UP_CREDITS} Demo Credits`}
               </button>
             </div>
           </div>
 
-          {/* 3 Stripe-Ready Plans Grid */}
+          {/* 3 Stripe-Ready EUR Plans Grid (Single Source of Truth) */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            {/* Pay-Per-Contract ($9) */}
-            <div className="flex flex-col justify-between rounded-lg border border-hairline bg-surface p-5">
-              <div>
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-obsidian">
-                    {lang === 'fr' ? 'À l’acte' : 'Pay-Per-Contract'}
-                  </h3>
-                  <span className="rounded border border-hairline bg-alabaster px-2 py-0.5 font-mono text-xs text-ink-subtle">
-                    STRIPE
-                  </span>
-                </div>
-                <div className="mt-3 flex items-baseline gap-1">
-                  <span className="text-2xl font-bold text-obsidian tabular-nums">$9</span>
-                  <span className="text-xs text-ink-muted">
-                    / {lang === 'fr' ? 'contrat' : 'contract'}
-                  </span>
-                </div>
-                <p className="mt-2 text-xs text-ink-subtle">
-                  {lang === 'fr'
-                    ? 'Idéal pour un bail, un contrat de prestation ou une offre d’emploi ponctuelle.'
-                    : 'Ideal for a one-off lease, freelance agreement, or job offer.'}
-                </p>
-                <ul className="mt-4 space-y-2 border-t border-hairline pt-4 text-xs text-ink-secondary">
-                  <li className="flex items-center gap-2">
-                    <Check className="h-3.5 w-3.5 text-safe" />
-                    <span>{lang === 'fr' ? '1 audit complet + citations vérifiées' : '1 full audit + verified quotes'}</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="h-3.5 w-3.5 text-safe" />
-                    <span>{lang === 'fr' ? 'Email de négociation & Redlines' : 'Negotiation email & Redlines'}</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="h-3.5 w-3.5 text-safe" />
-                    <span>{lang === 'fr' ? 'Export PDF & Zéro Rétention' : 'PDF export & Zero-Retention'}</span>
-                  </li>
-                </ul>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleTopUp(1, 'Pay-Per-Contract $9')}
-                className="mt-5 w-full rounded-md border border-hairline bg-surface px-3 py-2 text-xs font-medium text-obsidian transition-colors duration-150 hover:bg-stonebg"
+            {plans.map((plan) => (
+              <div
+                key={plan.id}
+                className={`flex flex-col justify-between rounded-lg bg-surface p-5 ${
+                  plan.highlight
+                    ? 'border-2 border-obsidian'
+                    : 'border border-hairline'
+                }`}
               >
-                {lang === 'fr' ? 'Acheter 1 crédit ($9)' : 'Buy 1 Credit ($9)'}
-              </button>
-            </div>
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-obsidian">
+                      {plan.name}
+                    </h3>
+                    {plan.badgeLabel ? (
+                      <span className="inline-flex items-center gap-1 rounded bg-obsidian px-2 py-0.5 text-xs font-semibold text-surface">
+                        <Zap className="h-3 w-3" />
+                        {plan.badgeLabel}
+                      </span>
+                    ) : (
+                      <span className="rounded border border-hairline bg-alabaster px-2 py-0.5 font-mono text-xs text-ink-subtle">
+                        {plan.badgeTag}
+                      </span>
+                    )}
+                  </div>
 
-            {/* Pro ($19/mo) */}
-            <div className="flex flex-col justify-between rounded-lg border-2 border-obsidian bg-surface p-5">
-              <div>
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-obsidian">Pro</h3>
-                  <span className="inline-flex items-center gap-1 rounded bg-obsidian px-2 py-0.5 text-xs font-semibold text-surface">
-                    <Zap className="h-3 w-3" />
-                    {lang === 'fr' ? 'Populaire' : 'Popular'}
-                  </span>
-                </div>
-                <div className="mt-3 flex items-baseline gap-1">
-                  <span className="text-2xl font-bold text-obsidian tabular-nums">$19</span>
-                  <span className="text-xs text-ink-muted">
-                    / {lang === 'fr' ? 'mois' : 'mo'}
-                  </span>
-                </div>
-                <p className="mt-2 text-xs text-ink-subtle">
-                  {lang === 'fr'
-                    ? 'Pour freelances actifs, consultants et fondateurs qui signent chaque mois.'
-                    : 'For active freelancers, consultants, and founders signing monthly.'}
-                </p>
-                <ul className="mt-4 space-y-2 border-t border-hairline pt-4 text-xs text-ink-secondary">
-                  <li className="flex items-center gap-2">
-                    <Check className="h-3.5 w-3.5 text-safe" />
-                    <span>{lang === 'fr' ? '15 audits / mois inclus' : '15 audits / month included'}</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="h-3.5 w-3.5 text-safe" />
-                    <span>{lang === 'fr' ? '3 tons de négociation + redlines' : '3 negotiation tones + redlines'}</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="h-3.5 w-3.5 text-safe" />
-                    <span>{lang === 'fr' ? 'Coffre-fort chiffré & masquage PII' : 'Encrypted vault & PII redaction'}</span>
-                  </li>
-                </ul>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleTopUp(15, 'Pro Plan $19/mo')}
-                className="mt-5 w-full rounded-md bg-obsidian px-3 py-2 text-xs font-medium text-surface transition-colors duration-150 hover:bg-obsidian-hover"
-              >
-                {lang === 'fr' ? 'Activer Pro (+15 crédits)' : 'Activate Pro (+15 credits)'}
-              </button>
-            </div>
+                  <div className="mt-3 flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
+                    <span className="text-2xl font-bold text-obsidian tabular-nums">
+                      {plan.priceFormatted}
+                    </span>
+                    <span className="text-xs text-ink-muted">
+                      / {plan.cadenceLabel}
+                    </span>
+                    {plan.savingsPercent > 0 && (
+                      <span className="ml-auto rounded border border-safe-border bg-safe-surface px-1.5 py-0.5 font-mono text-[11px] font-semibold text-safe-strong tabular-nums">
+                        -{plan.savingsPercent}%
+                      </span>
+                    )}
+                  </div>
 
-            {/* Agency ($49/mo) */}
-            <div className="flex flex-col justify-between rounded-lg border border-hairline bg-surface p-5">
-              <div>
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-obsidian">
-                    {lang === 'fr' ? 'Agence / Cabinet' : 'Agency'}
-                  </h3>
-                  <span className="rounded border border-hairline bg-alabaster px-2 py-0.5 font-mono text-xs text-ink-subtle">
-                    TEAM
-                  </span>
+                  <p className="mt-1 font-mono text-xs text-ink-subtle tabular-nums">
+                    {plan.unitLabel} · {plan.unitPriceFormatted} / audit
+                  </p>
+
+                  <p className="mt-2 text-xs text-ink-subtle">
+                    {plan.description}
+                  </p>
+
+                  <ul className="mt-4 space-y-2 border-t border-hairline pt-4 text-xs text-ink-secondary">
+                    {plan.features.map((feat) => (
+                      <li key={feat} className="flex items-center gap-2">
+                        <Check className="h-3.5 w-3.5 shrink-0 text-safe" />
+                        <span>{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-                <div className="mt-3 flex items-baseline gap-1">
-                  <span className="text-2xl font-bold text-obsidian tabular-nums">$49</span>
-                  <span className="text-xs text-ink-muted">
-                    / {lang === 'fr' ? 'mois' : 'mo'}
-                  </span>
-                </div>
-                <p className="mt-2 text-xs text-ink-subtle">
-                  {lang === 'fr'
-                    ? 'Pour studios, ESN et directions achats gérant de forts volumes.'
-                    : 'For studios, agencies, and ops teams handling high contract volume.'}
-                </p>
-                <ul className="mt-4 space-y-2 border-t border-hairline pt-4 text-xs text-ink-secondary">
-                  <li className="flex items-center gap-2">
-                    <Check className="h-3.5 w-3.5 text-safe" />
-                    <span>{lang === 'fr' ? '60 audits / mois + API prête' : '60 audits / month + API ready'}</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="h-3.5 w-3.5 text-safe" />
-                    <span>{lang === 'fr' ? 'Playbooks de clauses personnalisés' : 'Custom clause playbooks'}</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="h-3.5 w-3.5 text-safe" />
-                    <span>{lang === 'fr' ? 'Politique Zéro Rétention forcée' : 'Enforced Zero-Retention policy'}</span>
-                  </li>
-                </ul>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectPlan(plan)}
+                  className={`mt-5 w-full rounded-md px-3 py-2 text-xs font-medium transition-colors duration-150 ${
+                    plan.highlight
+                      ? 'bg-obsidian text-surface hover:bg-obsidian-hover'
+                      : 'border border-hairline bg-surface text-obsidian hover:bg-stonebg'
+                  }`}
+                >
+                  {plan.billingCtaLabel}
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => handleTopUp(60, 'Agency Plan $49/mo')}
-                className="mt-5 w-full rounded-md border border-hairline bg-surface px-3 py-2 text-xs font-medium text-obsidian transition-colors duration-150 hover:bg-stonebg"
-              >
-                {lang === 'fr' ? 'Activer Agence (+60 crédits)' : 'Activate Agency (+60 credits)'}
-              </button>
-            </div>
+            ))}
           </div>
         </section>
       )}

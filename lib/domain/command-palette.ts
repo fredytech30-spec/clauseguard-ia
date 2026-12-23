@@ -1,4 +1,4 @@
-import type { AuditReport, Lang, RiskSeverity } from '../types';
+import type { ActiveTab, AuditReport, Lang, RiskSeverity } from '../types';
 
 export type CommandCategory = 'actions' | 'clauses' | 'navigation' | 'vault';
 
@@ -32,7 +32,7 @@ export interface CommandGroup {
 
 export interface BuildCommandItemsInput {
   lang: Lang;
-  activeTab: 'landing' | 'upload' | 'audit' | 'negotiate' | 'vault';
+  activeTab: ActiveTab;
   currentReport: AuditReport | null;
   history: readonly AuditReport[];
   credits: number;

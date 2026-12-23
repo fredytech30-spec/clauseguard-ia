@@ -2,7 +2,7 @@
 
 > Every task must satisfy `ARCHITECTURE.md` and pass `tsc --noEmit` + `next build` (and tests once configured) before checking `[x]` and pushing.
 
-- [ ] [P1-Arch] Extraire les contrats de domaine et la source de vérité tarifaire unique (EUR) — `lib/domain/types.ts`, `lib/domain/plans.ts`, `lib/types.ts`, `components/VaultAndBilling.tsx`, `app/page.tsx`
+- [x] [P1-Arch] Extraire les contrats de domaine et la source de vérité tarifaire unique (EUR) — `lib/domain/types.ts`, `lib/domain/plans.ts`, `lib/types.ts`, `components/VaultAndBilling.tsx`, `app/page.tsx`
 - [ ] [P1-Arch] Implémenter le moteur de scoring pondéré par catégorie juridique (`ip`, `liability`, `payment`, `termination`, `confidentiality`, `compliance`) avec breakdown explicable — `lib/domain/risk-scorer.ts`, `lib/playbooks.ts`
 - [ ] [P1-Arch] Extraire le client Groq typé et les validateurs stricts des requêtes/réponses — `lib/infrastructure/groq-client.ts`, `lib/validation/schemas.ts`
 - [ ] [P1-Arch] Refactoriser `lib/analyzer-engine.ts` en orchestrateur générateur modulaire (`AsyncGenerator<AuditStreamEvent>`) — `lib/services/audit-orchestrator.ts`, `lib/services/negotiation-service.ts`, `lib/analyzer-engine.ts`

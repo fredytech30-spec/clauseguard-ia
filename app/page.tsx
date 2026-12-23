@@ -24,10 +24,18 @@ import {
   buildCommandItems,
   type CommandItem,
 } from '@/lib/domain/command-palette';
-import type { AuditReport, ContractRole, Lang } from '@/lib/types';
-
-type ActiveTab = 'landing' | 'upload' | 'audit' | 'negotiate' | 'vault';
-type VaultSection = 'vault' | 'privacy' | 'billing';
+import {
+  DEFAULT_STARTER_CREDITS,
+  calculateDemoTopUpCredits,
+  getLocalizedPricingPlans,
+} from '@/lib/domain/plans';
+import type {
+  ActiveTab,
+  AuditReport,
+  ContractRole,
+  Lang,
+  VaultSection,
+} from '@/lib/types';
 
 const STORAGE_KEYS = {
   vault: 'clauseguard_vault_v1',
@@ -41,7 +49,7 @@ export default function ClauseGuardPage() {
   const [vaultInitialSection, setVaultInitialSection] = useState<VaultSection>('vault');
 
   // Persistent state
-  const [credits, setCredits] = useState<number>(3);
+  const [credits, setCredits] = useState<number>(DEFAULT_STARTER_CREDITS);
   const [zeroRetentionDefault, setZeroRetentionDefault] = useState<boolean>(true);
   const [history, setHistory] = useState<AuditReport[]>([]);
   const [hydrated, setHydrated] = useState<boolean>(false);
@@ -300,7 +308,7 @@ export default function ClauseGuardPage() {
   };
 
   const handleAddCredits = (count: number) => {
-    setCredits((prev) => prev + count);
+    setCredits((prev) => calculateDemoTopUpCredits(prev, count));
   };
 
   // Global Cmd+K / Ctrl+K shortcut for Command Palette
@@ -327,6 +335,8 @@ export default function ClauseGuardPage() {
       }),
     [lang, activeTab, currentReport, history, credits, zeroRetentionDefault]
   );
+
+  const pricingPlans = useMemo(() => getLocalizedPricingPlans(lang), [lang]);
 
   const handleSelectCommand = useCallback(
     (item: CommandItem) => {
@@ -481,47 +491,6 @@ export default function ClauseGuardPage() {
       ],
       pricingEyebrow: 'TARIFICATION TRANSPARENTE',
       pricingTitle: 'Payez à l’audit ou en pack — sans engagement caché',
-      plans: [
-        {
-          name: 'À l’acte',
-          price: '9 €',
-          unit: '1 crédit d’audit',
-          desc: 'Idéal pour vérifier un bail ou une offre d’emploi avant signature.',
-          features: [
-            'Audit complet + score de risque',
-            'Citations vérifiées mot-pour-mot',
-            'Email de négociation & redlines',
-          ],
-          cta: 'Choisir 1 crédit',
-          highlight: false,
-        },
-        {
-          name: 'Pack Freelance',
-          price: '29 €',
-          unit: '5 crédits d’audit',
-          desc: 'Pour les indépendants et consultants signant plusieurs contrats par trimestre.',
-          features: [
-            '5 audits complets (5,80 € / audit)',
-            'Mode Zéro Rétention & PII inclus',
-            'Export PDF & historique local',
-          ],
-          cta: 'Choisir le Pack',
-          highlight: true,
-        },
-        {
-          name: 'Cabinet / Pro',
-          price: '49 €',
-          unit: '20 crédits / mois',
-          desc: 'Pour les studios, agences et directions opérationnelles.',
-          features: [
-            '20 audits mensuels multi-rôles',
-            'Priorité d’analyse & playbooks avancés',
-            'Purge cryptographique en 1 clic',
-          ],
-          cta: 'Passer Pro',
-          highlight: false,
-        },
-      ],
       disclaimer:
         'ClauseGuard IA est un outil d’assistance à l’analyse contractuelle et ne constitue pas un conseil juridique personnalisé délivré par un avocat inscrit au barreau.',
     },
@@ -575,47 +544,6 @@ export default function ClauseGuardPage() {
       ],
       pricingEyebrow: 'TRANSPARENT PRICING',
       pricingTitle: 'Pay per audit or by pack — zero hidden lock-in',
-      plans: [
-        {
-          name: 'Pay-per-Audit',
-          price: '€9',
-          unit: '1 audit credit',
-          desc: 'Ideal for reviewing a lease or employment offer before signing.',
-          features: [
-            'Full audit + risk score breakdown',
-            'Word-for-word verified citations',
-            'Negotiation email & redlines',
-          ],
-          cta: 'Get 1 credit',
-          highlight: false,
-        },
-        {
-          name: 'Freelance Pack',
-          price: '€29',
-          unit: '5 audit credits',
-          desc: 'Built for independent consultants reviewing client MSAs every quarter.',
-          features: [
-            '5 full audits (€5.80 / audit)',
-            'Zero-Retention & PII redaction',
-            'Printable report & local vault',
-          ],
-          cta: 'Choose Pack',
-          highlight: true,
-        },
-        {
-          name: 'Studio / Pro',
-          price: '€49',
-          unit: '20 credits / month',
-          desc: 'For agencies, founders, and operations teams handling recurring deals.',
-          features: [
-            '20 monthly multi-role audits',
-            'Priority engine & full playbooks',
-            'One-click vault purge controls',
-          ],
-          cta: 'Go Pro',
-          highlight: false,
-        },
-      ],
       disclaimer:
         'ClauseGuard IA is a contract analysis assistance tool and does not constitute formal legal advice from a licensed attorney.',
     },
@@ -810,9 +738,9 @@ export default function ClauseGuardPage() {
                 </div>
 
                 <div className="mt-8 grid gap-5 md:grid-cols-3">
-                  {landingCopy.plans.map((plan) => (
+                  {pricingPlans.map((plan) => (
                     <div
-                      key={plan.name}
+                      key={plan.id}
                       className={`flex flex-col justify-between rounded-xl border p-6 ${
                         plan.highlight
                           ? 'border-obsidian bg-alabaster ring-1 ring-obsidian'
@@ -824,24 +752,24 @@ export default function ClauseGuardPage() {
                           <h3 className="text-base font-semibold text-obsidian">
                             {plan.name}
                           </h3>
-                          {plan.highlight && (
+                          {plan.badgeLabel && (
                             <span className="rounded bg-obsidian px-2 py-0.5 font-mono text-xs font-medium uppercase tracking-wider text-white">
-                              {lang === 'fr' ? 'Populaire' : 'Popular'}
+                              {plan.badgeLabel}
                             </span>
                           )}
                         </div>
 
                         <div className="mt-4 flex items-baseline gap-2">
                           <span className="font-serif text-3xl font-semibold tabular-nums text-obsidian">
-                            {plan.price}
+                            {plan.priceFormatted}
                           </span>
-                          <span className="font-mono text-xs text-ink-muted">
-                            / {plan.unit}
+                          <span className="font-mono text-xs text-ink-muted tabular-nums">
+                            / {plan.unitLabel}
                           </span>
                         </div>
 
                         <p className="mt-3 text-xs leading-relaxed text-ink-secondary">
-                          {plan.desc}
+                          {plan.description}
                         </p>
 
                         <ul className="mt-5 space-y-2.5 border-t border-hairline pt-4">
@@ -863,13 +791,13 @@ export default function ClauseGuardPage() {
                       <button
                         type="button"
                         onClick={handleOpenBilling}
-                        className={`mt-6 w-full rounded-lg px-4 py-2.5 text-sm font-medium transition-colors ${
+                        className={`mt-6 w-full rounded-lg px-4 py-2.5 text-sm font-medium transition-colors duration-150 ${
                           plan.highlight
                             ? 'bg-obsidian text-white hover:bg-obsidian/90'
                             : 'border border-hairline bg-white text-obsidian hover:border-obsidian/40 hover:bg-stonebg/50'
                         }`}
                       >
-                        {plan.cta}
+                        {plan.ctaLabel}
                       </button>
                     </div>
                   ))}

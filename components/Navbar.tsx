@@ -2,12 +2,12 @@
 
 import React from 'react';
 import { FileSearch, ShieldCheck, Vault, Coins, Scale, Search } from 'lucide-react';
-import type { Lang } from '@/lib/types';
+import type { ActiveTab, Lang } from '@/lib/types';
 
 export interface NavbarProps {
   lang: Lang;
   onLangChange: (l: Lang) => void;
-  activeTab: 'landing' | 'upload' | 'audit' | 'negotiate' | 'vault';
+  activeTab: ActiveTab;
   onTabChange: (t: 'landing' | 'upload' | 'vault') => void;
   credits: number;
   onOpenBilling: () => void;

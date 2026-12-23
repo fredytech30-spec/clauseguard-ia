@@ -1,0 +1,141 @@
+/**
+ * Pure ClauseGuard domain contracts and runtime type guards.
+ * Zero React, DOM, or HTTP framework coupling.
+ */
+
+export const CONTRACT_ROLES = ['freelancer', 'tenant', 'client', 'employee'] as const;
+export type ContractRole = (typeof CONTRACT_ROLES)[number];
+
+export const CONTRACT_TYPES = ['freelance', 'lease', 'employment', 'nda'] as const;
+export type ContractType = (typeof CONTRACT_TYPES)[number];
+
+export const RISK_SEVERITIES = ['CRITICAL', 'MEDIUM', 'INFO'] as const;
+export type RiskSeverity = (typeof RISK_SEVERITIES)[number];
+
+export const RISK_CATEGORIES = [
+  'ip',
+  'liability',
+  'payment',
+  'termination',
+  'confidentiality',
+  'compliance',
+] as const;
+export type RiskCategory = (typeof RISK_CATEGORIES)[number];
+
+export const NEGOTIATION_TONES = ['diplomatic', 'firm', 'legal'] as const;
+export type NegotiationTone = (typeof NEGOTIATION_TONES)[number];
+
+export const SUPPORTED_LANGS = ['fr', 'en'] as const;
+export type Lang = (typeof SUPPORTED_LANGS)[number];
+
+export type ActiveTab = 'landing' | 'upload' | 'audit' | 'negotiate' | 'vault';
+export type VaultSection = 'vault' | 'privacy' | 'billing';
+
+export type CurrencyCode = 'EUR';
+export type PlanId = 'pay-per-audit' | 'freelance-pack' | 'studio-pro';
+export type BillingCadence = 'one_time' | 'monthly';
+
+export interface ClauseParagraph {
+  page: number;
+  paragraph: number;
+  text: string;
+}
+
+export interface RiskFinding {
+  id: string;
+  severity: RiskSeverity;
+  category?: RiskCategory;
+  title: string;
+  articleRef: string;
+  page: number;
+  paragraph: number;
+  exactQuote: string;
+  verifiedQuote: boolean;
+  plainImpact: string;
+  financialExposure: string;
+  suggestedRedline: string;
+  isMissingClause?: boolean;
+}
+
+export interface AuditReport {
+  id: string;
+  fileName: string;
+  contractType: ContractType;
+  userRole: ContractRole;
+  riskScore: number;
+  summaryPoints: string[];
+  financialHeadline: string;
+  paragraphs: ClauseParagraph[];
+  findings: RiskFinding[];
+  zeroRetention: boolean;
+  piiRedactedCount: number;
+  analyzedAt: string;
+  mode: 'ai' | 'deterministic';
+}
+
+export interface NegotiationEmail {
+  subject: string;
+  body: string;
+  tone: NegotiationTone;
+}
+
+export interface AnalyzeContractInput {
+  text: string;
+  fileName: string;
+  role: ContractRole;
+  contractType?: ContractType;
+  zeroRetention: boolean;
+  redactPii: boolean;
+  lang: Lang;
+}
+
+export interface NegotiationRequestInput {
+  report: AuditReport;
+  selectedFindingIds: string[];
+  tone: NegotiationTone;
+  lang: Lang;
+}
+
+export interface PlanLocalizedCopy {
+  name: string;
+  unitLabel: string;
+  cadenceLabel: string;
+  description: string;
+  features: readonly string[];
+  ctaLabel: string;
+  billingCtaLabel: string;
+  badgeLabel?: string;
+}
+
+export interface PricingPlan {
+  id: PlanId;
+  currency: CurrencyCode;
+  /** Integer minor units (Euro cents), e.g. 900 = 9 EUR. */
+  priceCents: number;
+  credits: number;
+  cadence: BillingCadence;
+  highlight: boolean;
+  badgeTag: string;
+  copy: Record<Lang, PlanLocalizedCopy>;
+}
+
+const ROLE_SET: ReadonlySet<string> = new Set(CONTRACT_ROLES);
+const CONTRACT_TYPE_SET: ReadonlySet<string> = new Set(CONTRACT_TYPES);
+const NEGOTIATION_TONE_SET: ReadonlySet<string> = new Set(NEGOTIATION_TONES);
+const LANG_SET: ReadonlySet<string> = new Set(SUPPORTED_LANGS);
+
+export function isContractRole(value: unknown): value is ContractRole {
+  return typeof value === 'string' && ROLE_SET.has(value);
+}
+
+export function isContractType(value: unknown): value is ContractType {
+  return typeof value === 'string' && CONTRACT_TYPE_SET.has(value);
+}
+
+export function isNegotiationTone(value: unknown): value is NegotiationTone {
+  return typeof value === 'string' && NEGOTIATION_TONE_SET.has(value);
+}
+
+export function isLang(value: unknown): value is Lang {
+  return typeof value === 'string' && LANG_SET.has(value);
+}
