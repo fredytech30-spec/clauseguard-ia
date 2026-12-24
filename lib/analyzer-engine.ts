@@ -1,8 +1,10 @@
 import { randomUUID } from 'crypto';
 import { splitIntoParagraphs, verifyCitation } from './citation-verifier';
 import { resolveFindingCategory, scoreContractRisk } from './domain/risk-scorer';
+import { requestGroqContractAudit } from './infrastructure/groq-client';
 import { redactPii } from './pii-redactor';
 import { PLAYBOOK_RULES, type PlaybookRule } from './playbooks';
+import { parseGroqJsonContent } from './validation/schemas';
 import type {
   AuditReport,
   ClauseParagraph,
@@ -361,33 +363,6 @@ function runDeterministicAnalysis(params: {
   return findings;
 }
 
-interface GroqRawFinding {
-  severity?: string;
-  category?: string;
-  title?: string;
-  articleRef?: string;
-  page?: number;
-  paragraph?: number;
-  exactQuote?: string;
-  plainImpact?: string;
-  financialExposure?: string;
-  suggestedRedline?: string;
-  isMissingClause?: boolean;
-}
-
-interface GroqResponsePayload {
-  summaryPoints?: string[];
-  financialHeadline?: string;
-  findings?: GroqRawFinding[];
-}
-
-function normalizeSeverity(value: unknown): RiskSeverity {
-  if (value === 'CRITICAL' || value === 'MEDIUM' || value === 'INFO') {
-    return value;
-  }
-  return 'MEDIUM';
-}
-
 async function tryGroqAnalysis(params: {
   paragraphs: ClauseParagraph[];
   contractType: ContractType;
@@ -398,208 +373,105 @@ async function tryGroqAnalysis(params: {
   summaryPoints: string[];
   financialHeadline: string;
 } | null> {
-  const apiKey = process.env.GROQ_API_KEY?.trim();
-  if (!apiKey) {
+  const outcome = await requestGroqContractAudit(
+    {
+      paragraphs: params.paragraphs,
+      contractType: params.contractType,
+      role: params.role,
+      lang: params.lang,
+    },
+    {
+      parseResponse: parseGroqJsonContent,
+    }
+  );
+
+  if (outcome.status !== 'ok') {
     return null;
   }
 
-  const numberedDoc = params.paragraphs
-    .map((p) => `[P${p.page}:§${p.paragraph}] ${p.text}`)
-    .join('\n\n')
-    .slice(0, 28_000);
+  const parsed = outcome.data;
+  const verifiedFindings: RiskFinding[] = parsed.findings.map((item, idx) => {
+    const isMissing = item.isMissingClause || !item.exactQuote;
 
-  const systemPrompt =
-    params.lang === 'fr'
-      ? `Tu es ClauseGuard IA, un juriste senior expert en audit de contrats français et européens. Analyse le contrat fourni du point de vue du rôle "${params.role}" (type: "${params.contractType}").
-Réponds UNIQUEMENT en JSON valide respectant strictement ce schéma:
-{
-  "summaryPoints": ["point 1", "point 2", "point 3"],
-  "financialHeadline": "résumé chiffré court de l'exposition financière",
-  "findings": [
-    {
-      "severity": "CRITICAL" | "MEDIUM" | "INFO",
-      "category": "ip" | "liability" | "payment" | "termination" | "confidentiality" | "compliance",
-      "title": "titre clair du risque",
-      "articleRef": "Article X - ...",
-      "page": 1,
-      "paragraph": 2,
-      "exactQuote": "citation EXACTE copiée mot pour mot du texte source (vide si isMissingClause=true)",
-      "plainImpact": "explication claire en langage courant de l'impact concret",
-      "financialExposure": "exposition financière estimée",
-      "suggestedRedline": "proposition de reformulation juridique prête à copier-coller",
-      "isMissingClause": false
-    }
-  ]
-}
-Ne jamais inventer de citation: exactQuote doit être un extrait verbatim du contrat.`
-      : `You are ClauseGuard IA, a senior commercial & legal counsel auditing a contract from the perspective of "${params.role}" (contract type: "${params.contractType}").
-Respond ONLY with valid JSON strictly following this schema:
-{
-  "summaryPoints": ["point 1", "point 2", "point 3"],
-  "financialHeadline": "short quantified financial exposure headline",
-  "findings": [
-    {
-      "severity": "CRITICAL" | "MEDIUM" | "INFO",
-      "category": "ip" | "liability" | "payment" | "termination" | "confidentiality" | "compliance",
-      "title": "clear risk title",
-      "articleRef": "Article X - ...",
-      "page": 1,
-      "paragraph": 2,
-      "exactQuote": "EXACT verbatim substring copied from the contract (empty string if isMissingClause=true)",
-      "plainImpact": "plain-language explanation of the real-world impact",
-      "financialExposure": "estimated financial exposure",
-      "suggestedRedline": "ready-to-use balanced replacement clause",
-      "isMissingClause": false
-    }
-  ]
-}
-Never hallucinate quotes: exactQuote must appear verbatim in the source contract.`;
+    if (isMissing) {
+      const articleRef =
+        item.articleRef || (params.lang === 'fr' ? 'Clause manquante' : 'Missing Clause');
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 14_000);
-
-  try {
-    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: 'llama-3.3-70b-versatile',
-        temperature: 0.15,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: numberedDoc },
-        ],
-      }),
-      signal: controller.signal,
-    });
-
-    if (!response.ok) {
-      return null;
-    }
-
-    const json = (await response.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    const rawContent = json.choices?.[0]?.message?.content;
-    if (!rawContent) {
-      return null;
-    }
-
-    const parsed = JSON.parse(rawContent) as GroqResponsePayload;
-    if (!Array.isArray(parsed.findings) || parsed.findings.length === 0) {
-      return null;
-    }
-
-    const verifiedFindings: RiskFinding[] = parsed.findings
-      .filter((item) => typeof item.title === 'string' && item.title.trim().length > 0)
-      .map((item, idx) => {
-        const isMissing = Boolean(item.isMissingClause);
-        const rawQuote = typeof item.exactQuote === 'string' ? item.exactQuote.trim() : '';
-
-        if (isMissing || !rawQuote) {
-          const title = (item.title ?? '').trim();
-          const articleRef =
-            typeof item.articleRef === 'string' && item.articleRef.trim()
-              ? item.articleRef.trim()
-              : params.lang === 'fr'
-                ? 'Clause manquante'
-                : 'Missing Clause';
-          const plainImpact = (item.plainImpact ?? '').trim();
-
-          return {
-            id: `ai-finding-${idx + 1}`,
-            severity: normalizeSeverity(item.severity),
-            category: resolveFindingCategory({
-              category: item.category,
-              title,
-              articleRef,
-              plainImpact,
-            }),
-            title,
-            articleRef,
-            page: typeof item.page === 'number' && item.page > 0 ? item.page : 1,
-            paragraph: typeof item.paragraph === 'number' && item.paragraph > 0 ? item.paragraph : 1,
-            exactQuote: '',
-            verifiedQuote: false,
-            plainImpact,
-            financialExposure: (item.financialExposure ?? '').trim(),
-            suggestedRedline: (item.suggestedRedline ?? '').trim(),
-            isMissingClause: true,
-          };
-        }
-
-        const verification = verifyCitation(
-          rawQuote,
-          params.paragraphs,
-          typeof item.page === 'number' ? item.page : undefined,
-          typeof item.paragraph === 'number' ? item.paragraph : undefined
-        );
-
-        const title = (item.title ?? '').trim();
-        const articleRef =
-          typeof item.articleRef === 'string' && item.articleRef.trim()
-            ? item.articleRef.trim()
-            : `P${verification.page}:§${verification.paragraph}`;
-        const plainImpact = (item.plainImpact ?? '').trim();
-
-        return {
-          id: `ai-finding-${idx + 1}`,
-          severity: normalizeSeverity(item.severity),
-          category: resolveFindingCategory({
-            category: item.category,
-            title,
-            articleRef,
-            plainImpact,
-          }),
-          title,
+      return {
+        id: `ai-finding-${idx + 1}`,
+        severity: item.severity,
+        category: resolveFindingCategory({
+          category: item.category,
+          title: item.title,
           articleRef,
-          page: verification.page,
-          paragraph: verification.paragraph,
-          exactQuote: verification.exactQuote,
-          verifiedQuote: verification.verified,
-          plainImpact,
-          financialExposure: (item.financialExposure ?? '').trim(),
-          suggestedRedline: (item.suggestedRedline ?? '').trim(),
-          isMissingClause: false,
-        };
-      });
-
-    if (verifiedFindings.length === 0) {
-      return null;
+          plainImpact: item.plainImpact,
+        }),
+        title: item.title,
+        articleRef,
+        page: item.page,
+        paragraph: item.paragraph,
+        exactQuote: '',
+        verifiedQuote: false,
+        plainImpact: item.plainImpact,
+        financialExposure: item.financialExposure,
+        suggestedRedline: item.suggestedRedline,
+        isMissingClause: true,
+      };
     }
 
-    verifiedFindings.sort((a, b) => {
-      const sevDiff = SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity];
-      if (sevDiff !== 0) return sevDiff;
-      if (a.page !== b.page) return a.page - b.page;
-      return a.paragraph - b.paragraph;
-    });
+    const verification = verifyCitation(
+      item.exactQuote,
+      params.paragraphs,
+      item.page,
+      item.paragraph
+    );
 
-    const fallbackSummary = buildExecutiveSummary(verifiedFindings, params.contractType, params.lang);
-    const summaryPoints =
-      Array.isArray(parsed.summaryPoints) && parsed.summaryPoints.length > 0
-        ? parsed.summaryPoints.filter((s): s is string => typeof s === 'string' && s.trim().length > 0).slice(0, 4)
-        : fallbackSummary.summaryPoints;
-
-    const financialHeadline =
-      typeof parsed.financialHeadline === 'string' && parsed.financialHeadline.trim().length > 0
-        ? parsed.financialHeadline.trim()
-        : fallbackSummary.financialHeadline;
+    const articleRef = item.articleRef || `P${verification.page}:§${verification.paragraph}`;
 
     return {
-      findings: verifiedFindings,
-      summaryPoints,
-      financialHeadline,
+      id: `ai-finding-${idx + 1}`,
+      severity: item.severity,
+      category: resolveFindingCategory({
+        category: item.category,
+        title: item.title,
+        articleRef,
+        plainImpact: item.plainImpact,
+      }),
+      title: item.title,
+      articleRef,
+      page: verification.page,
+      paragraph: verification.paragraph,
+      exactQuote: verification.exactQuote,
+      verifiedQuote: verification.verified,
+      plainImpact: item.plainImpact,
+      financialExposure: item.financialExposure,
+      suggestedRedline: item.suggestedRedline,
+      isMissingClause: false,
     };
-  } catch {
+  });
+
+  if (verifiedFindings.length === 0) {
     return null;
-  } finally {
-    clearTimeout(timeout);
   }
+
+  verifiedFindings.sort((a, b) => {
+    const sevDiff = SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity];
+    if (sevDiff !== 0) return sevDiff;
+    if (a.page !== b.page) return a.page - b.page;
+    return a.paragraph - b.paragraph;
+  });
+
+  const fallbackSummary = buildExecutiveSummary(verifiedFindings, params.contractType, params.lang);
+  const summaryPoints =
+    parsed.summaryPoints.length > 0 ? parsed.summaryPoints : fallbackSummary.summaryPoints;
+
+  const financialHeadline = parsed.financialHeadline || fallbackSummary.financialHeadline;
+
+  return {
+    findings: verifiedFindings,
+    summaryPoints,
+    financialHeadline,
+  };
 }
 
 export async function analyzeContract(params: {
