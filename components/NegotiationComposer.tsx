@@ -13,7 +13,7 @@ import {
   RotateCcw,
   Scale,
 } from 'lucide-react';
-import { generateNegotiationEmail } from '@/lib/analyzer-engine';
+import { generateNegotiationEmail } from '@/lib/services/negotiation-service';
 import type {
   AuditReport,
   Lang,

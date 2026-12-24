@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { generateNegotiationEmail } from '@/lib/analyzer-engine';
+import { generateNegotiationEmail } from '@/lib/services/negotiation-service';
 import { validateNegotiateRequest } from '@/lib/validation/schemas';
 
 export const runtime = 'nodejs';

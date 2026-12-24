@@ -5,7 +5,7 @@
 - [x] [P1-Arch] Extraire les contrats de domaine et la source de vérité tarifaire unique (EUR) — `lib/domain/types.ts`, `lib/domain/plans.ts`, `lib/types.ts`, `components/VaultAndBilling.tsx`, `app/page.tsx`
 - [x] [P1-Arch] Implémenter le moteur de scoring pondéré par catégorie juridique (`ip`, `liability`, `payment`, `termination`, `confidentiality`, `compliance`) avec breakdown explicable — `lib/domain/risk-scorer.ts`, `lib/playbooks.ts`
 - [x] [P1-Arch] Extraire le client Groq typé et les validateurs stricts des requêtes/réponses — `lib/infrastructure/groq-client.ts`, `lib/validation/schemas.ts`
-- [ ] [P1-Arch] Refactoriser `lib/analyzer-engine.ts` en orchestrateur générateur modulaire (`AsyncGenerator<AuditStreamEvent>`) — `lib/services/audit-orchestrator.ts`, `lib/services/negotiation-service.ts`, `lib/analyzer-engine.ts`
+- [x] [P1-Arch] Refactoriser `lib/analyzer-engine.ts` en orchestrateur générateur modulaire (`AsyncGenerator<AuditStreamEvent>`) — `lib/services/audit-orchestrator.ts`, `lib/services/negotiation-service.ts`, `lib/analyzer-engine.ts`
 - [ ] [P2-Sec] Durcir les routes API avec validation stricte et rate limiting sliding-window (`429` + `Retry-After`) — `lib/security/rate-limiter.ts`, `app/api/analyze/route.ts`, `app/api/negotiate/route.ts`
 - [ ] [P2-Sec] Ajouter les headers de sécurité HTTP et les Error Boundaries Next.js — `next.config.mjs`, `app/error.tsx`, `app/global-error.tsx`, `components/ErrorBoundary.tsx`
 - [ ] [P3-Stream] Créer l'endpoint SSE réel `/api/analyze/stream` émettant `pii_redacted`, `segmented`, `finding_detected`, `citations_verified`, `report_ready` — `app/api/analyze/stream/route.ts`

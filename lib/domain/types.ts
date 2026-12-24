@@ -136,6 +136,62 @@ export interface NegotiationRequestInput {
   lang: Lang;
 }
 
+export const AUDIT_STREAM_EVENT_TYPES = [
+  'pii_redacted',
+  'segmented',
+  'finding_detected',
+  'citations_verified',
+  'report_ready',
+] as const;
+export type AuditStreamEventType = (typeof AUDIT_STREAM_EVENT_TYPES)[number];
+
+export interface PiiRedactedStreamEvent {
+  type: 'pii_redacted';
+  redactedCount: number;
+  redactPii: boolean;
+  zeroRetention: boolean;
+  timestamp: string;
+}
+
+export interface SegmentedStreamEvent {
+  type: 'segmented';
+  contractType: ContractType;
+  paragraphCount: number;
+  pageCount: number;
+  timestamp: string;
+}
+
+export interface FindingDetectedStreamEvent {
+  type: 'finding_detected';
+  finding: RiskFinding;
+  index: number;
+  source: 'ai' | 'deterministic';
+  timestamp: string;
+}
+
+export interface CitationsVerifiedStreamEvent {
+  type: 'citations_verified';
+  totalFindings: number;
+  verifiedCount: number;
+  missingClauseCount: number;
+  mode: 'ai' | 'deterministic';
+  riskScore: number;
+  timestamp: string;
+}
+
+export interface ReportReadyStreamEvent {
+  type: 'report_ready';
+  report: AuditReport;
+  timestamp: string;
+}
+
+export type AuditStreamEvent =
+  | PiiRedactedStreamEvent
+  | SegmentedStreamEvent
+  | FindingDetectedStreamEvent
+  | CitationsVerifiedStreamEvent
+  | ReportReadyStreamEvent;
+
 export interface PlanLocalizedCopy {
   name: string;
   unitLabel: string;

@@ -299,13 +299,16 @@ test('explainRiskBreakdown limits summary to top 3 active categories and handles
   assert.equal(infoOnly.riskLevel, 'LOW');
 });
 
-test('analyzer-engine delegates scoring to weighted risk-scorer and populates riskBreakdown', () => {
+test('audit-orchestrator delegates scoring to weighted risk-scorer and populates riskBreakdown', () => {
+  const orchestratorPath = path.resolve(process.cwd(), 'lib/services/audit-orchestrator.ts');
   const enginePath = path.resolve(process.cwd(), 'lib/analyzer-engine.ts');
-  const source = fs.readFileSync(enginePath, 'utf8');
+  const orchestratorSource = fs.readFileSync(orchestratorPath, 'utf8');
+  const engineSource = fs.readFileSync(enginePath, 'utf8');
 
-  assert.match(source, /from ['"]\.\/domain\/risk-scorer['"]/);
-  assert.match(source, /scoreContractRisk\(/);
-  assert.match(source, /resolveFindingCategory\(/);
-  assert.match(source, /riskBreakdown/);
-  assert.doesNotMatch(source, /function computeRiskScore\(/);
+  assert.match(orchestratorSource, /from ['"]\.\.\/domain\/risk-scorer['"]/);
+  assert.match(orchestratorSource, /scoreContractRisk\(/);
+  assert.match(orchestratorSource, /resolveFindingCategory\(/);
+  assert.match(orchestratorSource, /riskBreakdown/);
+  assert.doesNotMatch(orchestratorSource, /function computeRiskScore\(/);
+  assert.match(engineSource, /from ['"]\.\/services\/audit-orchestrator['"]/);
 });

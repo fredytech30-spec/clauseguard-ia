@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { analyzeContract } from '@/lib/analyzer-engine';
+import { analyzeContract } from '@/lib/services/audit-orchestrator';
 import { validateAnalyzeRequest } from '@/lib/validation/schemas';
 
 export const runtime = 'nodejs';
