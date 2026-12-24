@@ -57,12 +57,52 @@ export interface RiskFinding {
   isMissingClause?: boolean;
 }
 
+export type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH';
+
+export interface CategoryRiskBreakdown {
+  category: RiskCategory;
+  weight: number;
+  weightSharePct: number;
+  score: number;
+  contributionPoints: number;
+  contributionSharePct: number;
+  findingCount: number;
+  criticalCount: number;
+  mediumCount: number;
+  infoCount: number;
+  findingIds: string[];
+  topDriverTitle: string | null;
+}
+
+export interface FindingScoreContribution {
+  findingId: string;
+  title: string;
+  category: RiskCategory;
+  severity: RiskSeverity;
+  basePoints: number;
+  categoryWeight: number;
+  diminishingFactor: number;
+  weightedPoints: number;
+}
+
+export interface RiskScoreBreakdown {
+  methodologyVersion: string;
+  overallScore: number;
+  baselineScore: number;
+  rawPenaltyPoints: number;
+  clamped: boolean;
+  riskLevel: RiskLevel;
+  categories: CategoryRiskBreakdown[];
+  topDrivers: FindingScoreContribution[];
+}
+
 export interface AuditReport {
   id: string;
   fileName: string;
   contractType: ContractType;
   userRole: ContractRole;
   riskScore: number;
+  riskBreakdown?: RiskScoreBreakdown;
   summaryPoints: string[];
   financialHeadline: string;
   paragraphs: ClauseParagraph[];
@@ -121,6 +161,7 @@ export interface PricingPlan {
 
 const ROLE_SET: ReadonlySet<string> = new Set(CONTRACT_ROLES);
 const CONTRACT_TYPE_SET: ReadonlySet<string> = new Set(CONTRACT_TYPES);
+const RISK_CATEGORY_SET: ReadonlySet<string> = new Set(RISK_CATEGORIES);
 const NEGOTIATION_TONE_SET: ReadonlySet<string> = new Set(NEGOTIATION_TONES);
 const LANG_SET: ReadonlySet<string> = new Set(SUPPORTED_LANGS);
 
@@ -130,6 +171,10 @@ export function isContractRole(value: unknown): value is ContractRole {
 
 export function isContractType(value: unknown): value is ContractType {
   return typeof value === 'string' && CONTRACT_TYPE_SET.has(value);
+}
+
+export function isRiskCategory(value: unknown): value is RiskCategory {
+  return typeof value === 'string' && RISK_CATEGORY_SET.has(value);
 }
 
 export function isNegotiationTone(value: unknown): value is NegotiationTone {

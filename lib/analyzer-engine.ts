@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import { splitIntoParagraphs, verifyCitation } from './citation-verifier';
+import { resolveFindingCategory, scoreContractRisk } from './domain/risk-scorer';
 import { redactPii } from './pii-redactor';
 import { PLAYBOOK_RULES, type PlaybookRule } from './playbooks';
 import type {
@@ -157,21 +158,6 @@ function extractBestQuoteFromParagraph(paragraphText: string, pattern: RegExp): 
   return paragraphText.length > 260 ? paragraphText.slice(0, 260).trim() : paragraphText.trim();
 }
 
-function computeRiskScore(findings: RiskFinding[]): number {
-  if (findings.length === 0) {
-    return 14;
-  }
-
-  let score = 12;
-  for (const finding of findings) {
-    if (finding.severity === 'CRITICAL') score += 23;
-    else if (finding.severity === 'MEDIUM') score += 11;
-    else score += 4;
-  }
-
-  return Math.max(8, Math.min(96, score));
-}
-
 function buildExecutiveSummary(
   findings: RiskFinding[],
   contractType: ContractType,
@@ -283,6 +269,7 @@ function runDeterministicAnalysis(params: {
           findings.push({
             id: `${rule.id}-${findings.length + 1}`,
             severity: rule.severity,
+            category: rule.category,
             title: rule.title[lang],
             articleRef,
             page: verification.page,
@@ -317,6 +304,7 @@ function runDeterministicAnalysis(params: {
           findings.push({
             id: `${rule.id}-${findings.length + 1}`,
             severity: rule.severity,
+            category: rule.category,
             title: rule.title[lang],
             articleRef: matchedPara
               ? extractArticleRef(matchedPara, paragraphs, rule.articleRefHint[lang])
@@ -347,6 +335,7 @@ function runDeterministicAnalysis(params: {
       findings.push({
         id: `${rule.id}-${findings.length + 1}`,
         severity: rule.severity,
+        category: rule.category,
         title: rule.title[lang],
         articleRef: rule.articleRefHint[lang],
         page: 1,
@@ -374,6 +363,7 @@ function runDeterministicAnalysis(params: {
 
 interface GroqRawFinding {
   severity?: string;
+  category?: string;
   title?: string;
   articleRef?: string;
   page?: number;
@@ -428,6 +418,7 @@ Réponds UNIQUEMENT en JSON valide respectant strictement ce schéma:
   "findings": [
     {
       "severity": "CRITICAL" | "MEDIUM" | "INFO",
+      "category": "ip" | "liability" | "payment" | "termination" | "confidentiality" | "compliance",
       "title": "titre clair du risque",
       "articleRef": "Article X - ...",
       "page": 1,
@@ -449,6 +440,7 @@ Respond ONLY with valid JSON strictly following this schema:
   "findings": [
     {
       "severity": "CRITICAL" | "MEDIUM" | "INFO",
+      "category": "ip" | "liability" | "payment" | "termination" | "confidentiality" | "compliance",
       "title": "clear risk title",
       "articleRef": "Article X - ...",
       "page": 1,
@@ -509,21 +501,31 @@ Never hallucinate quotes: exactQuote must appear verbatim in the source contract
         const rawQuote = typeof item.exactQuote === 'string' ? item.exactQuote.trim() : '';
 
         if (isMissing || !rawQuote) {
+          const title = (item.title ?? '').trim();
+          const articleRef =
+            typeof item.articleRef === 'string' && item.articleRef.trim()
+              ? item.articleRef.trim()
+              : params.lang === 'fr'
+                ? 'Clause manquante'
+                : 'Missing Clause';
+          const plainImpact = (item.plainImpact ?? '').trim();
+
           return {
             id: `ai-finding-${idx + 1}`,
             severity: normalizeSeverity(item.severity),
-            title: (item.title ?? '').trim(),
-            articleRef:
-              typeof item.articleRef === 'string' && item.articleRef.trim()
-                ? item.articleRef.trim()
-                : params.lang === 'fr'
-                  ? 'Clause manquante'
-                  : 'Missing Clause',
+            category: resolveFindingCategory({
+              category: item.category,
+              title,
+              articleRef,
+              plainImpact,
+            }),
+            title,
+            articleRef,
             page: typeof item.page === 'number' && item.page > 0 ? item.page : 1,
             paragraph: typeof item.paragraph === 'number' && item.paragraph > 0 ? item.paragraph : 1,
             exactQuote: '',
             verifiedQuote: false,
-            plainImpact: (item.plainImpact ?? '').trim(),
+            plainImpact,
             financialExposure: (item.financialExposure ?? '').trim(),
             suggestedRedline: (item.suggestedRedline ?? '').trim(),
             isMissingClause: true,
@@ -537,19 +539,29 @@ Never hallucinate quotes: exactQuote must appear verbatim in the source contract
           typeof item.paragraph === 'number' ? item.paragraph : undefined
         );
 
+        const title = (item.title ?? '').trim();
+        const articleRef =
+          typeof item.articleRef === 'string' && item.articleRef.trim()
+            ? item.articleRef.trim()
+            : `P${verification.page}:§${verification.paragraph}`;
+        const plainImpact = (item.plainImpact ?? '').trim();
+
         return {
           id: `ai-finding-${idx + 1}`,
           severity: normalizeSeverity(item.severity),
-          title: (item.title ?? '').trim(),
-          articleRef:
-            typeof item.articleRef === 'string' && item.articleRef.trim()
-              ? item.articleRef.trim()
-              : `P${verification.page}:§${verification.paragraph}`,
+          category: resolveFindingCategory({
+            category: item.category,
+            title,
+            articleRef,
+            plainImpact,
+          }),
+          title,
+          articleRef,
           page: verification.page,
           paragraph: verification.paragraph,
           exactQuote: verification.exactQuote,
           verifiedQuote: verification.verified,
-          plainImpact: (item.plainImpact ?? '').trim(),
+          plainImpact,
           financialExposure: (item.financialExposure ?? '').trim(),
           suggestedRedline: (item.suggestedRedline ?? '').trim(),
           isMissingClause: false,
@@ -615,12 +627,14 @@ export async function analyzeContract(params: {
   });
 
   if (aiResult) {
+    const riskBreakdown = scoreContractRisk(aiResult.findings);
     return {
       id: randomUUID(),
       fileName: params.fileName,
       contractType,
       userRole: params.role,
-      riskScore: computeRiskScore(aiResult.findings),
+      riskScore: riskBreakdown.overallScore,
+      riskBreakdown,
       summaryPoints: aiResult.summaryPoints,
       financialHeadline: aiResult.financialHeadline,
       paragraphs,
@@ -640,6 +654,8 @@ export async function analyzeContract(params: {
     lang: params.lang,
   });
 
+  const riskBreakdown = scoreContractRisk(deterministicFindings);
+
   const { summaryPoints, financialHeadline } = buildExecutiveSummary(
     deterministicFindings,
     contractType,
@@ -651,7 +667,8 @@ export async function analyzeContract(params: {
     fileName: params.fileName,
     contractType,
     userRole: params.role,
-    riskScore: computeRiskScore(deterministicFindings),
+    riskScore: riskBreakdown.overallScore,
+    riskBreakdown,
     summaryPoints,
     financialHeadline,
     paragraphs,

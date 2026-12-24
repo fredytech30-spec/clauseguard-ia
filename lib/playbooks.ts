@@ -1,7 +1,8 @@
-import type { ContractRole, ContractType, Lang, RiskSeverity } from '@/lib/types';
+import type { ContractRole, ContractType, Lang, RiskCategory, RiskSeverity } from './types';
 
 export interface PlaybookRule {
   id: string;
+  category: RiskCategory;
   contractTypes: ContractType[];
   roles?: ContractRole[];
   severity: RiskSeverity;
@@ -21,6 +22,7 @@ export const PLAYBOOK_RULES: PlaybookRule[] = [
   // =========================================================================
   {
     id: 'freelance-ip-before-payment',
+    category: 'ip',
     contractTypes: ['freelance', 'nda'],
     roles: ['freelancer', 'client'],
     severity: 'CRITICAL',
@@ -52,6 +54,7 @@ export const PLAYBOOK_RULES: PlaybookRule[] = [
   },
   {
     id: 'freelance-unlimited-liability',
+    category: 'liability',
     contractTypes: ['freelance', 'nda'],
     roles: ['freelancer', 'client'],
     severity: 'CRITICAL',
@@ -84,6 +87,7 @@ export const PLAYBOOK_RULES: PlaybookRule[] = [
   },
   {
     id: 'freelance-net-60-90-payment',
+    category: 'payment',
     contractTypes: ['freelance'],
     roles: ['freelancer', 'client'],
     severity: 'MEDIUM',
@@ -115,6 +119,7 @@ export const PLAYBOOK_RULES: PlaybookRule[] = [
   },
   {
     id: 'freelance-unpaid-non-compete',
+    category: 'compliance',
     contractTypes: ['freelance'],
     roles: ['freelancer'],
     severity: 'CRITICAL',
@@ -147,6 +152,7 @@ export const PLAYBOOK_RULES: PlaybookRule[] = [
   },
   {
     id: 'freelance-unilateral-termination',
+    category: 'termination',
     contractTypes: ['freelance', 'nda'],
     roles: ['freelancer'],
     severity: 'MEDIUM',
@@ -178,6 +184,7 @@ export const PLAYBOOK_RULES: PlaybookRule[] = [
   },
   {
     id: 'freelance-missing-kill-fee',
+    category: 'termination',
     contractTypes: ['freelance'],
     roles: ['freelancer'],
     severity: 'MEDIUM',
@@ -213,6 +220,7 @@ export const PLAYBOOK_RULES: PlaybookRule[] = [
   },
   {
     id: 'freelance-missing-revision-cap',
+    category: 'payment',
     contractTypes: ['freelance'],
     roles: ['freelancer'],
     severity: 'INFO',
@@ -250,6 +258,7 @@ export const PLAYBOOK_RULES: PlaybookRule[] = [
   // =========================================================================
   {
     id: 'lease-deposit-forfait-deduction',
+    category: 'payment',
     contractTypes: ['lease'],
     roles: ['tenant'],
     severity: 'CRITICAL',
@@ -282,6 +291,7 @@ export const PLAYBOOK_RULES: PlaybookRule[] = [
   },
   {
     id: 'lease-two-month-penalty',
+    category: 'compliance',
     contractTypes: ['lease'],
     roles: ['tenant'],
     severity: 'CRITICAL',
@@ -314,6 +324,7 @@ export const PLAYBOOK_RULES: PlaybookRule[] = [
   },
   {
     id: 'lease-tacit-renewal-notice',
+    category: 'termination',
     contractTypes: ['lease'],
     roles: ['tenant'],
     severity: 'MEDIUM',
@@ -349,6 +360,7 @@ export const PLAYBOOK_RULES: PlaybookRule[] = [
   // =========================================================================
   {
     id: 'employment-side-project-ip',
+    category: 'ip',
     contractTypes: ['employment'],
     roles: ['employee'],
     severity: 'CRITICAL',
@@ -380,6 +392,7 @@ export const PLAYBOOK_RULES: PlaybookRule[] = [
   },
   {
     id: 'employment-unpaid-non-compete',
+    category: 'compliance',
     contractTypes: ['employment'],
     roles: ['employee'],
     severity: 'CRITICAL',
@@ -411,6 +424,7 @@ export const PLAYBOOK_RULES: PlaybookRule[] = [
   },
   {
     id: 'employment-forfait-jours-unbounded',
+    category: 'compliance',
     contractTypes: ['employment'],
     roles: ['employee'],
     severity: 'MEDIUM',
@@ -446,6 +460,7 @@ export const PLAYBOOK_RULES: PlaybookRule[] = [
   // =========================================================================
   {
     id: 'nda-perpetual-confidentiality',
+    category: 'confidentiality',
     contractTypes: ['nda', 'freelance', 'employment'],
     severity: 'MEDIUM',
     patterns: [
