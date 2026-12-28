@@ -19,6 +19,7 @@ import { AuditWorkspace } from '@/components/AuditWorkspace';
 import { NegotiationComposer } from '@/components/NegotiationComposer';
 import { VaultAndBilling } from '@/components/VaultAndBilling';
 import { CommandPalette } from '@/components/CommandPalette';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { useToast } from '@/components/ToastProvider';
 import {
   buildCommandItems,
@@ -842,67 +843,91 @@ export default function ClauseGuardPage() {
 
         {/* 2. UPLOAD & CONTEXT PICKER */}
         {activeTab === 'upload' && (
-          <div>
-            <UploadContextPicker
-              lang={lang}
-              initialText={prefillText}
-              initialRole={prefillRole}
-              isAnalyzing={isAnalyzing}
-              onAnalyze={handleAnalyze}
-            />
-          </div>
+          <ErrorBoundary
+            lang={lang}
+            resetKeys={[activeTab]}
+            onReturnHome={() => setActiveTab('landing')}
+          >
+            <div>
+              <UploadContextPicker
+                lang={lang}
+                initialText={prefillText}
+                initialRole={prefillRole}
+                isAnalyzing={isAnalyzing}
+                onAnalyze={handleAnalyze}
+              />
+            </div>
+          </ErrorBoundary>
         )}
 
         {/* 3. SPLIT-SCREEN AUDIT WORKSPACE */}
         {activeTab === 'audit' && currentReport && (
-          <div className="pb-20 md:pb-8">
-            <AuditWorkspace
-              lang={lang}
-              report={currentReport}
-              selectedIds={selectedIds}
-              onToggleSelect={handleToggleSelect}
-              onBack={() => setActiveTab('upload')}
-              onOpenNegotiate={() => {
-                setActiveTab('negotiate');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              focusedFindingRequest={focusedFindingRequest}
-            />
-          </div>
+          <ErrorBoundary
+            lang={lang}
+            resetKeys={[activeTab, currentReport.id]}
+            onReturnHome={() => setActiveTab('landing')}
+          >
+            <div className="pb-20 md:pb-8">
+              <AuditWorkspace
+                lang={lang}
+                report={currentReport}
+                selectedIds={selectedIds}
+                onToggleSelect={handleToggleSelect}
+                onBack={() => setActiveTab('upload')}
+                onOpenNegotiate={() => {
+                  setActiveTab('negotiate');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                focusedFindingRequest={focusedFindingRequest}
+              />
+            </div>
+          </ErrorBoundary>
         )}
 
         {/* 4. NEGOTIATION COMPOSER */}
         {activeTab === 'negotiate' && currentReport && (
-          <div className="pb-20 md:pb-8">
-            <NegotiationComposer
-              lang={lang}
-              report={currentReport}
-              selectedIds={selectedIds}
-              onToggleSelect={handleToggleSelect}
-              onBack={() => {
-                setActiveTab('audit');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-            />
-          </div>
+          <ErrorBoundary
+            lang={lang}
+            resetKeys={[activeTab, currentReport.id]}
+            onReturnHome={() => setActiveTab('landing')}
+          >
+            <div className="pb-20 md:pb-8">
+              <NegotiationComposer
+                lang={lang}
+                report={currentReport}
+                selectedIds={selectedIds}
+                onToggleSelect={handleToggleSelect}
+                onBack={() => {
+                  setActiveTab('audit');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+              />
+            </div>
+          </ErrorBoundary>
         )}
 
         {/* 5. VAULT & BILLING */}
         {activeTab === 'vault' && (
-          <div className="pb-20 md:pb-8">
-            <VaultAndBilling
-              lang={lang}
-              history={history}
-              credits={credits}
-              zeroRetentionDefault={zeroRetentionDefault}
-              onToggleZeroRetentionDefault={setZeroRetentionDefault}
-              onOpenReport={handleOpenReportFromVault}
-              onDeleteReport={handleDeleteReport}
-              onPurgeAll={handlePurgeAll}
-              onAddCredits={handleAddCredits}
-              initialSection={vaultInitialSection}
-            />
-          </div>
+          <ErrorBoundary
+            lang={lang}
+            resetKeys={[activeTab, vaultInitialSection]}
+            onReturnHome={() => setActiveTab('landing')}
+          >
+            <div className="pb-20 md:pb-8">
+              <VaultAndBilling
+                lang={lang}
+                history={history}
+                credits={credits}
+                zeroRetentionDefault={zeroRetentionDefault}
+                onToggleZeroRetentionDefault={setZeroRetentionDefault}
+                onOpenReport={handleOpenReportFromVault}
+                onDeleteReport={handleDeleteReport}
+                onPurgeAll={handlePurgeAll}
+                onAddCredits={handleAddCredits}
+                initialSection={vaultInitialSection}
+              />
+            </div>
+          </ErrorBoundary>
         )}
       </main>
 
