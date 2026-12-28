@@ -5,6 +5,7 @@ import {
   Check,
   CreditCard,
   ExternalLink,
+  FileSearch,
   FileText,
   Lock,
   Plus,
@@ -24,6 +25,7 @@ import {
   getLocalizedPricingPlans,
   type LocalizedPlanView,
 } from '@/lib/domain/plans';
+import { EmptyState } from '@/components/EmptyState';
 import { useToast } from '@/components/ToastProvider';
 
 interface VaultAndBillingProps {
@@ -36,6 +38,7 @@ interface VaultAndBillingProps {
   onDeleteReport: (id: string) => void;
   onPurgeAll: () => void;
   onAddCredits: (n: number) => void;
+  onStartNewAudit?: () => void;
   initialSection?: VaultSection;
 }
 
@@ -74,6 +77,7 @@ export function VaultAndBilling({
   onDeleteReport,
   onPurgeAll,
   onAddCredits,
+  onStartNewAudit,
   initialSection = 'vault',
 }: VaultAndBillingProps) {
   const [activeSection, setActiveSection] = useState<VaultSection>(initialSection);
@@ -202,17 +206,32 @@ export function VaultAndBilling({
             </div>
 
             {history.length === 0 ? (
-              <div className="px-6 py-12 text-center">
-                <FileText className="mx-auto h-7 w-7 text-ink-muted" />
-                <p className="mt-3 text-sm font-medium text-obsidian">
-                  {lang === 'fr' ? 'Aucun audit enregistré' : 'No saved audits yet'}
-                </p>
-                <p className="mt-1 text-xs text-ink-subtle">
-                  {lang === 'fr'
-                    ? 'Les audits effectués hors mode Zéro Rétention apparaissent ici.'
-                    : 'Audits run outside Zero-Retention mode appear here.'}
-                </p>
-              </div>
+              <EmptyState
+                variant="vault"
+                className="border-0 rounded-none py-12"
+                title={
+                  lang === 'fr'
+                    ? 'Votre coffre-fort local est prêt'
+                    : 'Your local vault is ready'
+                }
+                description={
+                  lang === 'fr'
+                    ? 'Désactivez le mode Zéro Rétention lors d’un audit pour conserver une trace locale chiffrable et exporter vos rapports à tout moment.'
+                    : 'Disable Zero-Retention mode during an audit to keep a local history of reports and reopen or export them anytime.'
+                }
+                action={
+                  onStartNewAudit
+                    ? {
+                        label:
+                          lang === 'fr'
+                            ? 'Auditer un contrat'
+                            : 'Audit a contract',
+                        onClick: onStartNewAudit,
+                        icon: <FileSearch className="h-3.5 w-3.5" aria-hidden="true" />,
+                      }
+                    : undefined
+                }
+              />
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-left text-xs">

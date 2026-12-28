@@ -829,6 +829,7 @@ export default function ClauseGuardPage() {
                 onDeleteReport={handleDeleteReport}
                 onPurgeAll={handlePurgeAll}
                 onAddCredits={handleAddCredits}
+                onStartNewAudit={() => handleTabChange('upload')}
                 initialSection={vaultInitialSection}
               />
             </div>

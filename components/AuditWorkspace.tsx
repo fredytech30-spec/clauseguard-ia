@@ -7,8 +7,12 @@ import {
   ArrowLeft,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
+  Copy,
   Crosshair,
+  Download,
   EyeOff,
+  FileCode2,
   FileDiff,
   FileText,
   FilterX,
@@ -20,11 +24,13 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { ContractDiffView } from '@/components/ContractDiffView';
+import { EmptyState } from '@/components/EmptyState';
 import {
   RiskTelemetryPanel,
   ScoreMethodologyDrawer,
 } from '@/components/RiskTelemetryPanel';
 import { ShortcutsModal } from '@/components/ShortcutsModal';
+import { useToast } from '@/components/ToastProvider';
 import { useAuditShortcuts } from '@/hooks/useAuditShortcuts';
 import {
   getNextSteppedFindingIndex,
@@ -37,6 +43,12 @@ import {
   resolveFindingCategory,
   resolveReportRiskBreakdown,
 } from '@/lib/domain/risk-scorer';
+import {
+  buildExportFilename,
+  downloadExportedFile,
+  formatAuditJson,
+  formatAuditMarkdown,
+} from '@/lib/services/export-service';
 import type {
   AuditReport,
   ContractRole,
@@ -248,6 +260,7 @@ export function AuditWorkspace({
   const [activeCategory, setActiveCategory] = useState<RiskCategory | 'ALL'>('ALL');
   const [isMethodologyOpen, setIsMethodologyOpen] = useState<boolean>(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState<boolean>(false);
+  const [isExportMenuOpen, setIsExportMenuOpen] = useState<boolean>(false);
   const [liveAnnouncement, setLiveAnnouncement] = useState<string>('');
   const [mobileTab, setMobileTab] = useState<MobileTab>('analysis');
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>('audit');
@@ -257,6 +270,8 @@ export function AuditWorkspace({
 
   const paragraphRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const exportMenuRef = useRef<HTMLDivElement | null>(null);
+  const toast = useToast();
 
   const counts = useMemo(() => {
     let critical = 0;
@@ -298,6 +313,30 @@ export function AuditWorkspace({
     setActiveFilter('ALL');
     setActiveFindingId(report.findings[0]?.id ?? null);
   }, [report.id, report.findings]);
+
+  useEffect(() => {
+    if (!isExportMenuOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (
+        exportMenuRef.current &&
+        !exportMenuRef.current.contains(event.target as Node)
+      ) {
+        setIsExportMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setIsExportMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isExportMenuOpen]);
 
   const projectedDelta = useMemo(
     () => computeContractRedlineComparison(report, selectedIds).scoreDelta,
@@ -401,7 +440,7 @@ export function AuditWorkspace({
   };
 
   useAuditShortcuts({
-    enabled: !isMethodologyOpen,
+    enabled: !isMethodologyOpen && !isExportMenuOpen,
     isShortcutsModalOpen: isShortcutsOpen,
     onNextFinding: () => handleStepFinding(1),
     onPrevFinding: () => handleStepFinding(-1),
@@ -481,10 +520,102 @@ export function AuditWorkspace({
     return 'Compliant';
   };
 
+  const handlePrintPdf = () => {
+    setIsExportMenuOpen(false);
+    window.requestAnimationFrame(() => {
+      window.print();
+    });
+  };
+
+  const handleExportMarkdown = () => {
+    const markdown = formatAuditMarkdown(report, {
+      lang,
+      selectedIds,
+      includeSourceText: true,
+    });
+    const filename = buildExportFilename(report.fileName, 'md', report.analyzedAt);
+    const ok = downloadExportedFile(markdown, filename, 'text/markdown;charset=utf-8');
+    setIsExportMenuOpen(false);
+    if (ok) {
+      toast.success(
+        lang === 'fr'
+          ? `Rapport Markdown téléchargé (${filename}).`
+          : `Markdown report downloaded (${filename}).`
+      );
+    } else {
+      toast.error(
+        lang === 'fr'
+          ? 'Impossible de générer le téléchargement Markdown.'
+          : 'Unable to download Markdown report.'
+      );
+    }
+  };
+
+  const handleExportJson = () => {
+    const json = formatAuditJson(report, { lang, selectedIds });
+    const filename = buildExportFilename(report.fileName, 'json', report.analyzedAt);
+    const ok = downloadExportedFile(json, filename, 'application/json;charset=utf-8');
+    setIsExportMenuOpen(false);
+    if (ok) {
+      toast.success(
+        lang === 'fr'
+          ? `Export JSON structuré téléchargé (${filename}).`
+          : `Structured JSON exported (${filename}).`
+      );
+    } else {
+      toast.error(
+        lang === 'fr'
+          ? 'Impossible de générer le téléchargement JSON.'
+          : 'Unable to download JSON export.'
+      );
+    }
+  };
+
+  const handleCopyMarkdown = async () => {
+    const markdown = formatAuditMarkdown(report, {
+      lang,
+      selectedIds,
+      includeSourceText: false,
+    });
+    try {
+      await navigator.clipboard.writeText(markdown);
+    } catch {
+      const area = document.createElement('textarea');
+      area.value = markdown;
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand('copy');
+      document.body.removeChild(area);
+    }
+    setIsExportMenuOpen(false);
+    toast.success(
+      lang === 'fr'
+        ? 'Synthèse Markdown copiée dans le presse-papiers.'
+        : 'Markdown summary copied to clipboard.'
+    );
+  };
+
   return (
-    <div className="flex min-h-screen flex-col bg-alabaster text-obsidian">
+    <div className="flex min-h-screen flex-col bg-alabaster text-obsidian print:bg-surface">
+      {/* Cabinet-Grade A4 Print Dossier Header (visible only when printing) */}
+      <div className="print-only border-b-2 border-obsidian pb-3 mb-4">
+        <div className="flex items-baseline justify-between gap-4">
+          <div className="flex items-baseline gap-2">
+            <span className="font-serif text-lg font-semibold tracking-tight text-obsidian">
+              ClauseGuard
+            </span>
+            <span className="font-mono text-xs font-medium uppercase tracking-widest text-ink-muted">
+              IA · {lang === 'fr' ? 'Dossier d’Audit Contractuel' : 'Contract Audit Dossier'}
+            </span>
+          </div>
+          <span className="font-mono text-xs text-ink-muted tabular-nums">
+            {formattedDate}
+          </span>
+        </div>
+      </div>
+
       {/* Fixed Editorial Header */}
-      <header className="sticky top-0 z-30 border-b border-hairline bg-surface/95 backdrop-blur-sm">
+      <header className="print-static-header sticky top-0 z-30 border-b border-hairline bg-surface/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           {/* Left: Back + Document Title + Role */}
           <div className="flex min-w-0 items-center gap-3">
@@ -611,16 +742,93 @@ export function AuditWorkspace({
               </kbd>
             </button>
 
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="print:hidden inline-flex h-8 items-center gap-1.5 rounded-md border border-hairline bg-surface px-3 text-xs font-medium text-obsidian transition-colors duration-150 hover:bg-stonebg"
-            >
-              <Printer className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">
-                {lang === 'fr' ? 'Exporter PDF' : 'Export PDF'}
-              </span>
-            </button>
+            <div ref={exportMenuRef} className="no-print relative">
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={isExportMenuOpen}
+                onClick={() => setIsExportMenuOpen((prev) => !prev)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-hairline bg-surface px-3 text-xs font-medium text-obsidian transition-colors duration-150 hover:bg-stonebg"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">
+                  {lang === 'fr' ? 'Exporter' : 'Export'}
+                </span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-ink-subtle transition-transform duration-150 ${
+                    isExportMenuOpen ? 'rotate-180' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+
+              {isExportMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label={lang === 'fr' ? 'Formats d’export' : 'Export formats'}
+                  className="animate-palette-enter absolute right-0 z-40 mt-1.5 w-60 rounded-lg border border-hairline bg-surface p-1.5 shadow-lg"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handlePrintPdf}
+                    className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs font-medium text-obsidian transition-colors duration-150 hover:bg-stonebg"
+                  >
+                    <Printer className="h-3.5 w-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <div>{lang === 'fr' ? 'Imprimer / PDF (A4)' : 'Print / PDF (A4)'}</div>
+                      <div className="text-xs text-ink-muted">
+                        {lang === 'fr' ? 'Mise en page cabinet complète' : 'Full A4 dossier layout'}
+                      </div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleExportMarkdown}
+                    className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs font-medium text-obsidian transition-colors duration-150 hover:bg-stonebg"
+                  >
+                    <FileText className="h-3.5 w-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <div>{lang === 'fr' ? 'Rapport Markdown (.md)' : 'Markdown Report (.md)'}</div>
+                      <div className="text-xs text-ink-muted">
+                        {lang === 'fr' ? 'Synthèse, télémétrie & texte' : 'Summary, telemetry & text'}
+                      </div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleExportJson}
+                    className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs font-medium text-obsidian transition-colors duration-150 hover:bg-stonebg"
+                  >
+                    <FileCode2 className="h-3.5 w-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <div>{lang === 'fr' ? 'Données JSON (.json)' : 'Structured JSON (.json)'}</div>
+                      <div className="text-xs text-ink-muted">
+                        {lang === 'fr' ? 'Schéma complet & scores' : 'Full schema & telemetry'}
+                      </div>
+                    </div>
+                  </button>
+
+                  <div className="my-1 border-t border-hairline" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleCopyMarkdown}
+                    className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs font-medium text-obsidian transition-colors duration-150 hover:bg-stonebg"
+                  >
+                    <Copy className="h-3.5 w-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
+                    <span>
+                      {lang === 'fr' ? 'Copier en Markdown' : 'Copy as Markdown'}
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
 
             <button
               type="button"
@@ -680,15 +888,15 @@ export function AuditWorkspace({
           onBackToAudit={() => setWorkspaceView('audit')}
         />
       ) : (
-      <div className="mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 lg:grid-cols-[55%_45%]">
-        {/* LEFT PANEL (55%): Indexed Document Viewer */}
+      <div className="print-split-stack mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 lg:grid-cols-[55%_45%]">
+        {/* LEFT PANEL (55%): Indexed Document Viewer (placed after analysis in A4 print flow) */}
         <section
           aria-label={lang === 'fr' ? 'Document contractuel indexé' : 'Indexed contract document'}
           className={`${
             mobileTab === 'document' ? 'block' : 'hidden'
-          } border-r border-hairline bg-stonebg p-4 sm:p-6 lg:block lg:h-[calc(100vh-105px)] lg:overflow-y-auto`}
+          } print-flow print-break-before border-r border-hairline bg-stonebg p-4 sm:p-6 lg:col-start-1 lg:row-start-1 lg:block lg:h-[calc(100vh-105px)] lg:overflow-y-auto`}
         >
-          <div className="mx-auto max-w-3xl rounded-lg border border-hairline bg-surface shadow-sm">
+          <div className="print-surface-clean mx-auto max-w-3xl rounded-lg border border-hairline bg-surface shadow-sm">
             {/* Paper Sheet Header */}
             <div className="flex items-center justify-between border-b border-hairline px-6 py-4">
               <div className="flex items-center gap-2.5">
@@ -778,10 +986,10 @@ export function AuditWorkspace({
           aria-label={lang === 'fr' ? 'Rapport d’audit des clauses' : 'Clause audit report'}
           className={`${
             mobileTab === 'analysis' ? 'block' : 'hidden'
-          } bg-alabaster p-4 pb-24 sm:p-6 lg:block lg:h-[calc(100vh-105px)] lg:overflow-y-auto lg:pb-8`}
+          } print-flow bg-alabaster p-4 pb-24 sm:p-6 lg:col-start-2 lg:row-start-1 lg:block lg:h-[calc(100vh-105px)] lg:overflow-y-auto lg:pb-8`}
         >
           {/* Risk Score & Executive Summary Card */}
-          <div className="rounded-lg border border-hairline bg-surface p-5">
+          <div className="print-surface-clean print-avoid-break rounded-lg border border-hairline bg-surface p-5">
             <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
               {/* Crisp Circular Risk Gauge (0-100) */}
               <div className="flex items-center gap-4">
@@ -978,28 +1186,61 @@ export function AuditWorkspace({
           {/* Structured Clause Cards */}
           <div className="mt-3 space-y-3">
             {filteredFindings.length === 0 ? (
-              <div className="rounded-lg border border-hairline bg-surface p-6 text-center">
-                <p className="text-xs font-medium text-ink-subtle">
-                  {lang === 'fr'
-                    ? 'Aucune clause ne correspond aux filtres sélectionnés.'
-                    : 'No clauses match the selected filters.'}
-                </p>
-                {(activeFilter !== 'ALL' || activeCategory !== 'ALL') && (
-                  <button
-                    type="button"
-                    onClick={() => {
+              report.findings.length === 0 ? (
+                <EmptyState
+                  variant="clean-audit"
+                  title={
+                    lang === 'fr'
+                      ? 'Aucune clause à risque détectée'
+                      : 'No risky clauses detected'
+                  }
+                  description={
+                    lang === 'fr'
+                      ? 'Le moteur d’audit n’a relevé aucune clause critique ou de vigilance dans ce contrat. Exportez un certificat Markdown ou auditez un autre document.'
+                      : 'The audit engine found no critical or caution clauses in this contract. Export a Markdown audit summary or analyze another document.'
+                  }
+                  action={{
+                    label:
+                      lang === 'fr'
+                        ? 'Exporter le rapport (.md)'
+                        : 'Export report (.md)',
+                    onClick: handleExportMarkdown,
+                    icon: <Download className="h-3.5 w-3.5" aria-hidden="true" />,
+                  }}
+                  secondaryAction={{
+                    label:
+                      lang === 'fr'
+                        ? 'Auditer un autre contrat'
+                        : 'Audit another contract',
+                    onClick: onBack,
+                  }}
+                />
+              ) : (
+                <EmptyState
+                  variant="filtered-findings"
+                  title={
+                    lang === 'fr'
+                      ? 'Aucune clause pour ces filtres'
+                      : 'No clauses match active filters'
+                  }
+                  description={
+                    lang === 'fr'
+                      ? 'La combinaison actuelle de sévérité et de domaine juridique ne contient aucune clause. Réinitialisez les filtres pour afficher tout le rapport.'
+                      : 'The current severity and legal-domain filter combination returned zero clauses. Reset filters to inspect the full audit report.'
+                  }
+                  action={{
+                    label:
+                      lang === 'fr'
+                        ? 'Réinitialiser les filtres'
+                        : 'Reset filters',
+                    onClick: () => {
                       setActiveFilter('ALL');
                       setActiveCategory('ALL');
-                    }}
-                    className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-hairline bg-alabaster px-3 py-1.5 text-xs font-medium text-obsidian transition-colors duration-150 hover:bg-stonebg"
-                  >
-                    <FilterX className="h-3.5 w-3.5 text-ink-subtle" aria-hidden="true" />
-                    <span>
-                      {lang === 'fr' ? 'Réinitialiser les filtres' : 'Reset filters'}
-                    </span>
-                  </button>
-                )}
-              </div>
+                    },
+                    icon: <FilterX className="h-3.5 w-3.5" aria-hidden="true" />,
+                  }}
+                />
+              )
             ) : (
               filteredFindings.map((finding) => {
                 const style = getSeverityStyle(finding.severity);

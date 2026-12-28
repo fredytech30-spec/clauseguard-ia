@@ -167,14 +167,22 @@ body {
   }
 }
 
+.print-only {
+  display: none;
+}
+
 @media print {
   @page {
     size: A4;
     margin: 14mm 16mm;
   }
 
+  html,
   body {
     background-color: var(--color-surface);
+    color: var(--color-obsidian);
+    font-size: 11pt;
+    line-height: 1.45;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
@@ -183,8 +191,60 @@ body {
     display: none !important;
   }
 
+  .print-only {
+    display: block !important;
+  }
+
+  .print-static-header {
+    position: static !important;
+    backdrop-filter: none !important;
+    background-color: var(--color-surface) !important;
+    box-shadow: none !important;
+  }
+
+  .print-split-stack {
+    display: block !important;
+    max-width: none !important;
+  }
+
+  .print-flow {
+    display: block !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border-right: none !important;
+    background-color: var(--color-surface) !important;
+    padding: 0 !important;
+  }
+
+  .print-surface-clean {
+    border-color: var(--color-hairline-strong) !important;
+    background-color: var(--color-surface) !important;
+    box-shadow: none !important;
+  }
+
+  .print-break-before {
+    break-before: page;
+    page-break-before: always;
+    margin-top: 8mm;
+  }
+
+  .print-avoid-break,
   article,
-  blockquote {
+  blockquote,
+  tr {
     break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  h1,
+  h2,
+  h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  thead {
+    display: table-header-group;
   }
 }
