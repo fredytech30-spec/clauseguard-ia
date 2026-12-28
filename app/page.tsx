@@ -9,18 +9,18 @@ import {
   Lock,
   Scale,
   ShieldCheck,
-  Sparkles,
-  Loader2,
 } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { HeroTryWidget } from '@/components/HeroTryWidget';
 import { UploadContextPicker } from '@/components/UploadContextPicker';
 import { AuditWorkspace } from '@/components/AuditWorkspace';
+import { AuditWorkspaceSkeleton } from '@/components/AuditWorkspaceSkeleton';
 import { NegotiationComposer } from '@/components/NegotiationComposer';
 import { VaultAndBilling } from '@/components/VaultAndBilling';
 import { CommandPalette } from '@/components/CommandPalette';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { useToast } from '@/components/ToastProvider';
+import { useStreamingAudit } from '@/hooks/useStreamingAudit';
 import {
   buildCommandItems,
   type CommandItem,
@@ -60,14 +60,13 @@ export default function ClauseGuardPage() {
   const [prefillRole, setPrefillRole] = useState<ContractRole | undefined>(undefined);
   const [currentReport, setCurrentReport] = useState<AuditReport | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
-  const [loadingStepIndex, setLoadingStepIndex] = useState<number>(0);
   const [isPaletteOpen, setIsPaletteOpen] = useState<boolean>(false);
   const [focusedFindingRequest, setFocusedFindingRequest] = useState<{
     id: string;
     nonce: number;
   } | null>(null);
   const toast = useToast();
+  const { streamState, startAudit, cancelAudit } = useStreamingAudit();
 
   // Hydrate from localStorage on mount
   useEffect(() => {
@@ -132,36 +131,10 @@ export default function ClauseGuardPage() {
     }
   }, [history, hydrated]);
 
-  // Step feedback timer while analyzing
-  useEffect(() => {
-    if (!isAnalyzing) {
-      setLoadingStepIndex(0);
-      return;
-    }
-
-    const timer = window.setInterval(() => {
-      setLoadingStepIndex((prev) => (prev < 3 ? prev + 1 : prev));
-    }, 650);
-
-    return () => window.clearInterval(timer);
-  }, [isAnalyzing]);
-
-  const loadingSteps =
-    lang === 'fr'
-      ? [
-          'Anonymisation des données sensibles (PII, IBAN, emails)...',
-          'Découpage des articles et contrôle des playbooks juridiques...',
-          'Vérification mot-pour-mot des citations et calcul d’exposition...',
-          'Rédaction des contre-propositions (redlines) prêtes à négocier...',
-        ]
-      : [
-          'Redacting sensitive PII (IBANs, emails, identifiers)...',
-          'Segmenting clauses and evaluating legal playbooks...',
-          'Verifying exact quote anchors and financial exposure...',
-          'Drafting ready-to-send redline counter-proposals...',
-        ];
-
   const handleTabChange = (tab: 'landing' | 'upload' | 'vault') => {
+    if (streamState.isStreaming) {
+      cancelAudit();
+    }
     if (tab === 'vault') {
       setVaultInitialSection('vault');
     }
@@ -170,6 +143,9 @@ export default function ClauseGuardPage() {
   };
 
   const handleOpenBilling = () => {
+    if (streamState.isStreaming) {
+      cancelAudit();
+    }
     setVaultInitialSection('billing');
     setActiveTab('vault');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -180,6 +156,18 @@ export default function ClauseGuardPage() {
     setPrefillRole(role);
     setActiveTab('upload');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleCancelAudit = () => {
+    cancelAudit();
+    toast.info(
+      lang === 'fr'
+        ? 'Flux d’analyse interrompu à votre demande.'
+        : 'Audit stream cancelled at your request.',
+      {
+        title: lang === 'fr' ? 'Audit annulé' : 'Audit cancelled',
+      }
+    );
   };
 
   const handleAnalyze = async (payload: {
@@ -209,88 +197,50 @@ export default function ClauseGuardPage() {
       return;
     }
 
-    setIsAnalyzing(true);
-    setLoadingStepIndex(0);
+    const outcome = await startAudit({
+      ...payload,
+      lang,
+    });
 
-    try {
-      const response = await fetch('/api/analyze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: payload.text,
-          fileName: payload.fileName,
-          role: payload.role,
-          zeroRetention: payload.zeroRetention,
-          redactPii: payload.redactPii,
-          lang,
-        }),
-      });
+    if (outcome.status === 'aborted') {
+      return;
+    }
 
-      if (!response.ok) {
-        const errData = (await response.json().catch(() => ({}))) as {
-          error?: string;
-          retryAfterSeconds?: number;
-        };
-        if (response.status === 429) {
-          const retryHeader = response.headers.get('Retry-After');
-          const waitSeconds =
-            errData.retryAfterSeconds ??
-            (retryHeader ? Number.parseInt(retryHeader, 10) : undefined);
-          throw new Error(
-            lang === 'fr'
-              ? `Limite de requêtes atteinte. Réessayez dans ${waitSeconds && waitSeconds > 0 ? `${waitSeconds} s` : 'quelques secondes'}.`
-              : `Rate limit reached. Please retry in ${waitSeconds && waitSeconds > 0 ? `${waitSeconds}s` : 'a few seconds'}.`
-          );
-        }
-        throw new Error(
-          errData.error ??
-            (lang === 'fr'
-              ? 'Erreur lors de l’analyse du contrat.'
-              : 'Failed to analyze contract.')
-        );
-      }
-
-      const report = (await response.json()) as AuditReport;
-
-      // Deduct 1 credit
-      setCredits((prev) => Math.max(0, prev - 1));
-
-      // Save to localStorage vault ONLY when Zero-Retention is OFF
-      if (!payload.zeroRetention) {
-        setHistory((prev) => [report, ...prev.filter((item) => item.id !== report.id)].slice(0, 20));
-      }
-
-      // Pre-select CRITICAL and MEDIUM findings for negotiation
-      const defaultSelected = report.findings
-        .filter((f) => f.severity === 'CRITICAL' || f.severity === 'MEDIUM')
-        .map((f) => f.id);
-
-      setCurrentReport(report);
-      setSelectedIds(defaultSelected);
-      setActiveTab('audit');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      toast.success(
-        lang === 'fr'
-          ? `${report.fileName} — ${report.findings.length} clause(s) analysée(s), score ${Math.round(report.riskScore)}/100.`
-          : `${report.fileName} — ${report.findings.length} finding(s) analyzed, risk score ${Math.round(report.riskScore)}/100.`,
-        {
-          title:
-            lang === 'fr' ? 'Audit contractuel terminé' : 'Contract audit complete',
-        }
-      );
-    } catch (err: unknown) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : lang === 'fr'
-            ? 'Impossible de contacter le moteur d’audit.'
-            : 'Unable to reach the audit engine.';
-      toast.error(message, {
+    if (outcome.status === 'error') {
+      toast.error(outcome.message, {
         title: lang === 'fr' ? 'Échec de l’analyse' : 'Audit failed',
       });
-    } finally {
-      setIsAnalyzing(false);
+      return;
     }
+
+    const { report } = outcome;
+
+    // Deduct 1 credit
+    setCredits((prev) => Math.max(0, prev - 1));
+
+    // Save to localStorage vault ONLY when Zero-Retention is OFF
+    if (!payload.zeroRetention) {
+      setHistory((prev) => [report, ...prev.filter((item) => item.id !== report.id)].slice(0, 20));
+    }
+
+    // Pre-select CRITICAL and MEDIUM findings for negotiation
+    const defaultSelected = report.findings
+      .filter((f) => f.severity === 'CRITICAL' || f.severity === 'MEDIUM')
+      .map((f) => f.id);
+
+    setCurrentReport(report);
+    setSelectedIds(defaultSelected);
+    setActiveTab('audit');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    toast.success(
+      lang === 'fr'
+        ? `${report.fileName} — ${report.findings.length} clause(s) analysée(s), score ${Math.round(report.riskScore)}/100.`
+        : `${report.fileName} — ${report.findings.length} finding(s) analyzed, risk score ${Math.round(report.riskScore)}/100.`,
+      {
+        title:
+          lang === 'fr' ? 'Audit contractuel terminé' : 'Contract audit complete',
+      }
+    );
   };
 
   const handleToggleSelect = (id: string) => {
@@ -576,61 +526,6 @@ export default function ClauseGuardPage() {
         onOpenCommandPalette={() => setIsPaletteOpen(true)}
       />
 
-      {/* Global Analysis Loading Overlay */}
-      {isAnalyzing && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-obsidian/35 px-4 backdrop-blur-[2px]"
-          role="status"
-          aria-live="polite"
-        >
-          <div className="w-full max-w-md rounded-xl border border-hairline bg-white p-6 shadow-xl">
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-obsidian text-white">
-                <Loader2 className="h-4 w-4 animate-spin" />
-              </div>
-              <div>
-                <p className="font-serif text-lg font-semibold text-obsidian">
-                  {lang === 'fr' ? 'Audit juridique en cours' : 'Running legal audit'}
-                </p>
-                <p className="font-mono text-xs text-ink-muted">
-                  {lang === 'fr' ? 'Traitement sécurisé en mémoire vive' : 'Secure volatile RAM processing'}
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-5 space-y-2.5">
-              {loadingSteps.map((step, index) => {
-                const isDone = index < loadingStepIndex;
-                const isCurrent = index === loadingStepIndex;
-                return (
-                  <div
-                    key={step}
-                    className={`flex items-start gap-2.5 rounded-md border px-3 py-2 text-xs transition-colors duration-150 ${
-                      isCurrent
-                        ? 'border-obsidian/30 bg-stonebg/70 font-medium text-obsidian'
-                        : isDone
-                          ? 'border-hairline bg-surface text-ink-secondary'
-                          : 'border-transparent bg-transparent text-ink-muted'
-                    }`}
-                  >
-                    <span className="mt-0.5 shrink-0">
-                      {isDone ? (
-                        <Check className="h-3.5 w-3.5 text-safe" strokeWidth={2.25} />
-                      ) : isCurrent ? (
-                        <Sparkles className="h-3.5 w-3.5 text-obsidian" />
-                      ) : (
-                        <span className="inline-block h-3.5 w-3.5 rounded-full border border-hairline" />
-                      )}
-                    </span>
-                    <span>{step}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* MAIN CONTENT ROUTER */}
       <main id="main-content" tabIndex={-1} className="outline-none">
         {/* 1. LANDING PAGE */}
@@ -841,22 +736,32 @@ export default function ClauseGuardPage() {
           </div>
         )}
 
-        {/* 2. UPLOAD & CONTEXT PICKER */}
+        {/* 2. UPLOAD & CONTEXT PICKER / LIVE SSE STREAM SKELETON */}
         {activeTab === 'upload' && (
           <ErrorBoundary
             lang={lang}
-            resetKeys={[activeTab]}
+            resetKeys={[activeTab, streamState.isStreaming]}
             onReturnHome={() => setActiveTab('landing')}
           >
-            <div>
-              <UploadContextPicker
-                lang={lang}
-                initialText={prefillText}
-                initialRole={prefillRole}
-                isAnalyzing={isAnalyzing}
-                onAnalyze={handleAnalyze}
-              />
-            </div>
+            {streamState.isStreaming ? (
+              <div className="pb-20 md:pb-8">
+                <AuditWorkspaceSkeleton
+                  lang={lang}
+                  streamState={streamState}
+                  onCancel={handleCancelAudit}
+                />
+              </div>
+            ) : (
+              <div>
+                <UploadContextPicker
+                  lang={lang}
+                  initialText={prefillText}
+                  initialRole={prefillRole}
+                  isAnalyzing={streamState.isStreaming}
+                  onAnalyze={handleAnalyze}
+                />
+              </div>
+            )}
           </ErrorBoundary>
         )}
 

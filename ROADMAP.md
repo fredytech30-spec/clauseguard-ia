@@ -9,7 +9,7 @@
 - [x] [P2-Sec] Durcir les routes API avec validation stricte et rate limiting sliding-window (`429` + `Retry-After`) — `lib/security/rate-limiter.ts`, `app/api/analyze/route.ts`, `app/api/negotiate/route.ts`
 - [x] [P2-Sec] Ajouter les headers de sécurité HTTP et les Error Boundaries Next.js — `next.config.mjs`, `app/error.tsx`, `app/global-error.tsx`, `components/ErrorBoundary.tsx`
 - [x] [P3-Stream] Créer l'endpoint SSE réel `/api/analyze/stream` émettant `pii_redacted`, `segmented`, `finding_detected`, `citations_verified`, `report_ready` — `app/api/analyze/stream/route.ts`
-- [ ] [P3-Stream] Brancher le client sur le streaming SSE réel avec timeline live, `AbortController` et `AuditWorkspaceSkeleton` — `hooks/useStreamingAudit.ts`, `components/AuditWorkspaceSkeleton.tsx`, `app/page.tsx`
+- [x] [P3-Stream] Brancher le client sur le streaming SSE réel avec timeline live, `AbortController` et `AuditWorkspaceSkeleton` — `hooks/useStreamingAudit.ts`, `components/AuditWorkspaceSkeleton.tsx`, `app/page.tsx`
 - [ ] [P3-PDF] Améliorer l'extraction PDF côté client avec comptage réel des pages et détection explicite de PDF scanné — `lib/services/pdf-extractor.ts`, `components/UploadContextPicker.tsx`
 - [x] [P4-UX] Créer le système de Toasts flottants zéro-CLS (`aria-live="polite"`) et remplacer tout bandeau inline — `components/ToastProvider.tsx`, `components/VaultAndBilling.tsx`, `app/page.tsx`
 - [x] [P4-UX] Créer la Command Palette globale `Cmd+K` / `Ctrl+K` (recherche clauses, actions rapides, focus trap) — `components/CommandPalette.tsx`, `components/Navbar.tsx`, `app/page.tsx`
