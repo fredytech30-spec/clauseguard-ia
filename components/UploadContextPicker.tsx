@@ -10,20 +10,28 @@ import {
   Loader2,
   Lock,
   ShieldCheck,
+  SlidersHorizontal,
   Upload,
   UserCheck,
   X,
   ArrowRight,
   Sparkles,
 } from 'lucide-react';
+import {
+  DEFAULT_PLAYBOOK_POLICY,
+  countCustomizedPolicyRules,
+  summarizePlaybookPolicy,
+} from '@/lib/domain/playbook-policy';
 import { SAMPLE_CONTRACTS } from '@/lib/sample-contracts';
-import type { ContractRole, Lang } from '@/lib/types';
+import type { ContractRole, CustomPlaybookPolicy, Lang } from '@/lib/types';
 
 export interface UploadContextPickerProps {
   lang: Lang;
   initialText?: string;
   initialRole?: ContractRole;
   isAnalyzing: boolean;
+  playbookPolicy?: CustomPlaybookPolicy;
+  onOpenPlaybook?: () => void;
   onAnalyze: (payload: {
     text: string;
     fileName: string;
@@ -112,6 +120,8 @@ export function UploadContextPicker({
   initialText,
   initialRole,
   isAnalyzing,
+  playbookPolicy = DEFAULT_PLAYBOOK_POLICY,
+  onOpenPlaybook,
   onAnalyze,
 }: UploadContextPickerProps) {
   const [text, setText] = useState<string>(initialText ?? '');
@@ -126,6 +136,8 @@ export function UploadContextPicker({
   const [activeSampleId, setActiveSampleId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const customizedRuleCount = countCustomizedPolicyRules(playbookPolicy);
+  const policyChips = summarizePlaybookPolicy(playbookPolicy, lang);
 
   useEffect(() => {
     if (initialText && initialText.trim().length > 0) {
@@ -565,6 +577,56 @@ export function UploadContextPicker({
               </span>
             </button>
           </div>
+        </div>
+
+        {/* Active Playbook Policy Strip */}
+        <div className="flex flex-col justify-between gap-3 rounded-xl border border-hairline bg-surface p-4 sm:flex-row sm:items-center">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <SlidersHorizontal className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
+              <span className="text-xs font-semibold text-obsidian">
+                {lang === 'fr' ? 'Playbook actif' : 'Active Playbook'}
+              </span>
+              <span
+                className={`rounded border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${
+                  customizedRuleCount > 0
+                    ? 'border-caution-border bg-caution-soft text-caution-ink'
+                    : 'border-hairline bg-alabaster text-ink-secondary'
+                }`}
+              >
+                {customizedRuleCount > 0
+                  ? lang === 'fr'
+                    ? `${customizedRuleCount} règle(s) perso`
+                    : `${customizedRuleCount} custom`
+                  : lang === 'fr'
+                    ? 'Standard'
+                    : 'Standard'}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {policyChips.map((chip) => (
+                <span
+                  key={chip}
+                  className="rounded border border-hairline bg-alabaster px-2 py-0.5 font-mono text-xs text-ink-secondary tabular-nums"
+                >
+                  {chip}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {onOpenPlaybook && (
+            <button
+              type="button"
+              onClick={onOpenPlaybook}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-hairline bg-surface px-3 py-1.5 text-xs font-medium text-obsidian transition-colors duration-150 hover:bg-stonebg"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>
+                {lang === 'fr' ? 'Configurer le Playbook' : 'Configure Playbook'}
+              </span>
+            </button>
+          )}
         </div>
 
         {/* Submit Bar */}

@@ -8,7 +8,12 @@ import {
   createInitialAuditStreamState,
   type AuditStreamState,
 } from '@/lib/domain/audit-stream';
-import type { AuditReport, ContractRole, Lang } from '@/lib/types';
+import type {
+  AuditReport,
+  ContractRole,
+  CustomPlaybookPolicy,
+  Lang,
+} from '@/lib/types';
 
 export interface StartStreamingAuditInput {
   text: string;
@@ -17,6 +22,7 @@ export interface StartStreamingAuditInput {
   zeroRetention: boolean;
   redactPii: boolean;
   lang: Lang;
+  playbookPolicy?: CustomPlaybookPolicy;
 }
 
 export type StreamingAuditOutcome =
@@ -85,6 +91,7 @@ export function useStreamingAudit() {
             zeroRetention: input.zeroRetention,
             redactPii: input.redactPii,
             lang: input.lang,
+            ...(input.playbookPolicy ? { playbookPolicy: input.playbookPolicy } : {}),
           }),
           signal: controller.signal,
         });

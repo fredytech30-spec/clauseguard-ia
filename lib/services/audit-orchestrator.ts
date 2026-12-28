@@ -5,6 +5,15 @@
 
 import { randomUUID } from 'crypto';
 import { splitIntoParagraphs, verifyCitation } from '../citation-verifier';
+import {
+  DEFAULT_PLAYBOOK_POLICY,
+  buildCustomizedIpRedline,
+  buildCustomizedLiabilityRedline,
+  buildCustomizedPaymentRedline,
+  extractLiabilityCapMonthsFromText,
+  extractPaymentDaysFromText,
+  normalizePlaybookPolicy,
+} from '../domain/playbook-policy';
 import { resolveFindingCategory, scoreContractRisk } from '../domain/risk-scorer';
 import type {
   AnalyzeContractInput,
@@ -13,6 +22,7 @@ import type {
   ClauseParagraph,
   ContractRole,
   ContractType,
+  CustomPlaybookPolicy,
   Lang,
   RiskFinding,
   RiskSeverity,
@@ -277,18 +287,282 @@ function buildExecutiveSummary(
   return { summaryPoints, financialHeadline };
 }
 
+const PAYMENT_CONTEXT_RE =
+  /(paiement|facture|r[èe]glement|payable|échéance|payment|invoice|net[\s-]*\d+)/i;
+const LIABILITY_CONTEXT_RE =
+  /(responsabilit[ée]|plafond|plafonn[ée]e?|indemnisation|dommages|liability|capped|limit(?:ed)?)/i;
+const BACKGROUND_IP_CAPTURE_RE =
+  /(outils?\s+pr[ée]existants?|savoir-faire\s+ant[ée]rieur|briques?\s+g[ée]n[ée]riques?|background\s+ip|pre-existing\s+tools?)[\s\S]{0,80}(c[ée]d[ée]s?|appartien|transf[ée]r[ée]s?|assigned|transferred)/i;
+const DEPOSIT_PRESENT_RE = /(\bacompte\b|\bdeposit\b|\bretainer\b|\bprovision\b)/i;
+
+function customizeRuleFinding(
+  rule: PlaybookRule,
+  baseFinding: RiskFinding,
+  policy: CustomPlaybookPolicy,
+  lang: Lang
+): RiskFinding {
+  if (rule.id === 'freelance-unlimited-liability') {
+    return {
+      ...baseFinding,
+      severity: policy.liability.violationSeverity,
+      suggestedRedline: buildCustomizedLiabilityRedline(policy, lang),
+    };
+  }
+
+  if (rule.id === 'freelance-ip-before-payment') {
+    const regardlessOfPayment =
+      /(ind[ée]pendamment\s+du\s+paiement|avant\s+paiement|sans\s+attendre\s+le\s+r[èe]glement|regardless\s+of\s+payment|prior\s+to\s+payment)/i.test(
+        baseFinding.exactQuote
+      );
+    return {
+      ...baseFinding,
+      severity:
+        policy.ip.assignmentTiming === 'upon_delivery' && !regardlessOfPayment
+          ? 'MEDIUM'
+          : baseFinding.severity,
+      suggestedRedline: buildCustomizedIpRedline(policy, lang),
+    };
+  }
+
+  if (rule.id === 'employment-side-project-ip' && !policy.ip.protectPersonalProjects) {
+    return {
+      ...baseFinding,
+      severity: 'INFO',
+    };
+  }
+
+  return baseFinding;
+}
+
+function evaluateDynamicPaymentFindings(params: {
+  paragraphs: ClauseParagraph[];
+  workingText: string;
+  contractType: ContractType;
+  role: ContractRole;
+  lang: Lang;
+  policy: CustomPlaybookPolicy;
+  hasCustomPolicy: boolean;
+  startIndex: number;
+}): RiskFinding[] {
+  const { paragraphs, workingText, contractType, role, lang, policy, hasCustomPolicy, startIndex } =
+    params;
+  if (contractType !== 'freelance') return [];
+
+  const dynamicFindings: RiskFinding[] = [];
+  const maxDays = policy.payment.maxPaymentDays;
+
+  for (const para of paragraphs) {
+    if (!PAYMENT_CONTEXT_RE.test(para.text)) continue;
+    const detectedDays = extractPaymentDaysFromText(para.text);
+    if (detectedDays !== null && detectedDays > maxDays) {
+      const candidateQuote = extractBestQuoteFromParagraph(
+        para.text,
+        /(net[\s-]*\d+|\d{1,3}\s*jours|\d{1,3}\s*days|soixante\s+jours|quatre-vingt-dix\s+jours|quarante-cinq\s+jours|trente\s+jours)/i
+      );
+      const verification = verifyCitation(candidateQuote, paragraphs, para.page, para.paragraph);
+      const articleRef = extractArticleRef(
+        para,
+        paragraphs,
+        lang === 'fr' ? 'Conditions financières & Paiement' : 'Fees & Payment Terms'
+      );
+
+      dynamicFindings.push({
+        id: `freelance-net-60-90-payment-${startIndex + dynamicFindings.length + 1}`,
+        severity: detectedDays >= 60 || detectedDays - maxDays >= 30 ? 'CRITICAL' : 'MEDIUM',
+        category: 'payment',
+        title:
+          lang === 'fr'
+            ? `Délai de paiement supérieur au Playbook (${detectedDays} j > ${maxDays} j max)`
+            : `Payment term exceeds Playbook policy (Net-${detectedDays} > Net-${maxDays} max)`,
+        articleRef,
+        page: verification.page,
+        paragraph: verification.paragraph,
+        exactQuote: verification.exactQuote,
+        verifiedQuote: verification.verified,
+        plainImpact:
+          lang === 'fr'
+            ? `Ce contrat prévoit un règlement à ${detectedDays} jours alors que votre Playbook Studio fixe un plafond à ${maxDays} jours. Vous financez le BFR du client pendant ${detectedDays - maxDays} jours supplémentaires.`
+            : `This contract sets payment at ${detectedDays} days while your Playbook Studio policy caps terms at ${maxDays} days, extending your working-capital exposure by ${detectedDays - maxDays} days.`,
+        financialExposure:
+          lang === 'fr'
+            ? `Tension de trésorerie (+${detectedDays - maxDays} jours au-delà de votre seuil)`
+            : `Cash-flow strain (+${detectedDays - maxDays} days above your threshold)`,
+        suggestedRedline: buildCustomizedPaymentRedline(policy, lang),
+        isMissingClause: false,
+      });
+      break;
+    }
+  }
+
+  if (
+    hasCustomPolicy &&
+    role === 'freelancer' &&
+    policy.payment.requireDepositPct > 0 &&
+    !DEPOSIT_PRESENT_RE.test(workingText)
+  ) {
+    dynamicFindings.push({
+      id: `policy-missing-deposit-${startIndex + dynamicFindings.length + 1}`,
+      severity: 'INFO',
+      category: 'payment',
+      title:
+        lang === 'fr'
+          ? `Clause manquante : Acompte initial (${policy.payment.requireDepositPct} % selon votre Playbook)`
+          : `Missing Clause: Upfront Deposit (${policy.payment.requireDepositPct}% per Playbook)`,
+      articleRef:
+        lang === 'fr'
+          ? 'Clause absente — Conditions financières'
+          : 'Missing Clause — Payment Schedule',
+      page: 1,
+      paragraph: 1,
+      exactQuote: '',
+      verifiedQuote: false,
+      plainImpact:
+        lang === 'fr'
+          ? `Aucune clause d’acompte n’apparaît dans le contrat, alors que votre Playbook Studio exige un acompte de ${policy.payment.requireDepositPct} % à la signature pour sécuriser votre démarrage.`
+          : `No upfront deposit clause was detected, whereas your Playbook Studio policy requires a ${policy.payment.requireDepositPct}% deposit upon signature.`,
+      financialExposure:
+        lang === 'fr'
+          ? `${policy.payment.requireDepositPct} % de la valeur du contrat non sécurisée au lancement`
+          : `${policy.payment.requireDepositPct}% of contract value unsecured at kickoff`,
+      suggestedRedline: buildCustomizedPaymentRedline(policy, lang),
+      isMissingClause: true,
+    });
+  }
+
+  return dynamicFindings;
+}
+
+function evaluateDynamicPolicyFindings(params: {
+  paragraphs: ClauseParagraph[];
+  contractType: ContractType;
+  lang: Lang;
+  policy: CustomPlaybookPolicy;
+  matchedRuleIds: ReadonlySet<string>;
+  startIndex: number;
+}): RiskFinding[] {
+  const { paragraphs, contractType, lang, policy, matchedRuleIds, startIndex } = params;
+  const extra: RiskFinding[] = [];
+
+  if (
+    (contractType === 'freelance' || contractType === 'nda') &&
+    !matchedRuleIds.has('freelance-unlimited-liability')
+  ) {
+    for (const para of paragraphs) {
+      if (!LIABILITY_CONTEXT_RE.test(para.text)) continue;
+      const capMonths = extractLiabilityCapMonthsFromText(para.text);
+      if (capMonths !== null && capMonths > policy.liability.maxCapMonths) {
+        const verification = verifyCitation(
+          extractBestQuoteFromParagraph(para.text, /(\d{1,2}\s*(?:mois|months))/i),
+          paragraphs,
+          para.page,
+          para.paragraph
+        );
+        extra.push({
+          id: `policy-liability-cap-exceeded-${startIndex + extra.length + 1}`,
+          severity: policy.liability.violationSeverity,
+          category: 'liability',
+          title:
+            lang === 'fr'
+              ? `Plafond de responsabilité supérieur au Playbook (${capMonths} mois > ${policy.liability.maxCapMonths} mois)`
+              : `Liability cap exceeds Playbook policy (${capMonths} mo > ${policy.liability.maxCapMonths} mo)`,
+          articleRef: extractArticleRef(
+            para,
+            paragraphs,
+            lang === 'fr' ? 'Responsabilité & Plafond' : 'Liability Cap'
+          ),
+          page: verification.page,
+          paragraph: verification.paragraph,
+          exactQuote: verification.exactQuote,
+          verifiedQuote: verification.verified,
+          plainImpact:
+            lang === 'fr'
+              ? `Le contrat plafonne la responsabilité à ${capMonths} mois d’honoraires alors que votre Playbook Studio impose un plafond maximal de ${policy.liability.maxCapMonths} mois.`
+              : `The contract caps liability at ${capMonths} months of fees while your Playbook Studio policy caps exposure at ${policy.liability.maxCapMonths} months.`,
+          financialExposure:
+            lang === 'fr'
+              ? `Exposition multipliée par ${(capMonths / policy.liability.maxCapMonths).toFixed(1)}× par rapport à votre seuil`
+              : `${(capMonths / policy.liability.maxCapMonths).toFixed(1)}× exposure above your policy threshold`,
+          suggestedRedline: buildCustomizedLiabilityRedline(policy, lang),
+          isMissingClause: false,
+        });
+        break;
+      }
+    }
+  }
+
+  if (
+    policy.ip.protectBackgroundIp &&
+    (contractType === 'freelance' || contractType === 'nda')
+  ) {
+    for (const para of paragraphs) {
+      if (BACKGROUND_IP_CAPTURE_RE.test(para.text)) {
+        const verification = verifyCitation(
+          extractBestQuoteFromParagraph(para.text, BACKGROUND_IP_CAPTURE_RE),
+          paragraphs,
+          para.page,
+          para.paragraph
+        );
+        extra.push({
+          id: `policy-background-ip-capture-${startIndex + extra.length + 1}`,
+          severity: 'CRITICAL',
+          category: 'ip',
+          title:
+            lang === 'fr'
+              ? 'Capture des outils préexistants (Background IP) interdite par votre Playbook'
+              : 'Pre-existing Background IP capture violates Playbook policy',
+          articleRef: extractArticleRef(
+            para,
+            paragraphs,
+            lang === 'fr' ? 'Propriété intellectuelle' : 'Intellectual Property'
+          ),
+          page: verification.page,
+          paragraph: verification.paragraph,
+          exactQuote: verification.exactQuote,
+          verifiedQuote: verification.verified,
+          plainImpact:
+            lang === 'fr'
+              ? 'La clause étend la cession à vos outils, bibliothèques ou savoir-faire préexistants, en violation de la protection Background IP activée dans votre Playbook Studio.'
+              : 'The clause transfers pre-existing tools, libraries, or methodologies, violating the Background IP protection enabled in your Playbook Studio.',
+          financialExposure:
+            lang === 'fr'
+              ? 'Perte de réutilisation de votre socle technique sur vos futurs clients'
+              : 'Loss of reuse rights over your proprietary toolkit on future projects',
+          suggestedRedline: buildCustomizedIpRedline(policy, lang),
+          isMissingClause: false,
+        });
+        break;
+      }
+    }
+  }
+
+  return extra;
+}
+
 function runDeterministicAnalysis(params: {
   workingText: string;
   paragraphs: ClauseParagraph[];
   contractType: ContractType;
   role: ContractRole;
   lang: Lang;
+  playbookPolicy: CustomPlaybookPolicy;
+  hasCustomPolicy: boolean;
 }): RiskFinding[] {
-  const { workingText, paragraphs, contractType, role, lang } = params;
+  const {
+    workingText,
+    paragraphs,
+    contractType,
+    role,
+    lang,
+    playbookPolicy,
+    hasCustomPolicy,
+  } = params;
   const findings: RiskFinding[] = [];
   const matchedRuleIds = new Set<string>();
 
   const applicableRules: PlaybookRule[] = PLAYBOOK_RULES.filter((rule) => {
+    if (rule.id === 'freelance-net-60-90-payment') {
+      return false; // Evaluated dynamically against playbookPolicy.payment.maxPaymentDays
+    }
     if (!rule.contractTypes.includes(contractType)) {
       return false;
     }
@@ -310,21 +584,27 @@ function runDeterministicAnalysis(params: {
           const verification = verifyCitation(candidateQuote, paragraphs, para.page, para.paragraph);
           const articleRef = extractArticleRef(para, paragraphs, rule.articleRefHint[lang]);
 
-          findings.push({
-            id: `${rule.id}-${findings.length + 1}`,
-            severity: rule.severity,
-            category: rule.category,
-            title: rule.title[lang],
-            articleRef,
-            page: verification.page,
-            paragraph: verification.paragraph,
-            exactQuote: verification.exactQuote,
-            verifiedQuote: verification.verified,
-            plainImpact: rule.plainImpact[lang],
-            financialExposure: rule.financialExposure[lang],
-            suggestedRedline: rule.suggestedRedline[lang],
-            isMissingClause: false,
-          });
+          const finding = customizeRuleFinding(
+            rule,
+            {
+              id: `${rule.id}-${findings.length + 1}`,
+              severity: rule.severity,
+              category: rule.category,
+              title: rule.title[lang],
+              articleRef,
+              page: verification.page,
+              paragraph: verification.paragraph,
+              exactQuote: verification.exactQuote,
+              verifiedQuote: verification.verified,
+              plainImpact: rule.plainImpact[lang],
+              financialExposure: rule.financialExposure[lang],
+              suggestedRedline: rule.suggestedRedline[lang],
+              isMissingClause: false,
+            },
+            playbookPolicy,
+            lang
+          );
+          findings.push(finding);
 
           matchedRuleIds.add(rule.id);
           matched = true;
@@ -344,23 +624,29 @@ function runDeterministicAnalysis(params: {
               (p) => p.page === verification.page && p.paragraph === verification.paragraph
             ) ?? paragraphs[0];
 
-          findings.push({
-            id: `${rule.id}-${findings.length + 1}`,
-            severity: rule.severity,
-            category: rule.category,
-            title: rule.title[lang],
-            articleRef: matchedPara
-              ? extractArticleRef(matchedPara, paragraphs, rule.articleRefHint[lang])
-              : rule.articleRefHint[lang],
-            page: verification.page,
-            paragraph: verification.paragraph,
-            exactQuote: verification.exactQuote,
-            verifiedQuote: verification.verified,
-            plainImpact: rule.plainImpact[lang],
-            financialExposure: rule.financialExposure[lang],
-            suggestedRedline: rule.suggestedRedline[lang],
-            isMissingClause: false,
-          });
+          const finding = customizeRuleFinding(
+            rule,
+            {
+              id: `${rule.id}-${findings.length + 1}`,
+              severity: rule.severity,
+              category: rule.category,
+              title: rule.title[lang],
+              articleRef: matchedPara
+                ? extractArticleRef(matchedPara, paragraphs, rule.articleRefHint[lang])
+                : rule.articleRefHint[lang],
+              page: verification.page,
+              paragraph: verification.paragraph,
+              exactQuote: verification.exactQuote,
+              verifiedQuote: verification.verified,
+              plainImpact: rule.plainImpact[lang],
+              financialExposure: rule.financialExposure[lang],
+              suggestedRedline: rule.suggestedRedline[lang],
+              isMissingClause: false,
+            },
+            playbookPolicy,
+            lang
+          );
+          findings.push(finding);
           matchedRuleIds.add(rule.id);
           break;
         }
@@ -393,6 +679,27 @@ function runDeterministicAnalysis(params: {
     }
   }
 
+  findings.push(
+    ...evaluateDynamicPaymentFindings({
+      paragraphs,
+      workingText,
+      contractType,
+      role,
+      lang,
+      policy: playbookPolicy,
+      hasCustomPolicy,
+      startIndex: findings.length,
+    }),
+    ...evaluateDynamicPolicyFindings({
+      paragraphs,
+      contractType,
+      lang,
+      policy: playbookPolicy,
+      matchedRuleIds,
+      startIndex: findings.length + 2,
+    })
+  );
+
   return sortFindings(findings);
 }
 
@@ -401,6 +708,7 @@ async function tryGroqAnalysis(params: {
   contractType: ContractType;
   role: ContractRole;
   lang: Lang;
+  playbookPolicy?: CustomPlaybookPolicy;
   options: AuditOrchestratorOptions;
 }): Promise<{
   findings: RiskFinding[];
@@ -414,6 +722,7 @@ async function tryGroqAnalysis(params: {
       contractType: params.contractType,
       role: params.role,
       lang: params.lang,
+      playbookPolicy: params.playbookPolicy,
     },
     {
       ...params.options.groqOptions,
@@ -554,11 +863,17 @@ export async function* streamContractAudit(
 
   assertNotAborted(options.signal);
 
+  const hasCustomPolicy = params.playbookPolicy !== undefined;
+  const effectivePolicy = params.playbookPolicy
+    ? normalizePlaybookPolicy(params.playbookPolicy)
+    : DEFAULT_PLAYBOOK_POLICY;
+
   const aiResult = await tryGroqAnalysis({
     paragraphs,
     contractType,
     role: params.role,
     lang: params.lang,
+    playbookPolicy: hasCustomPolicy ? effectivePolicy : undefined,
     options,
   });
 
@@ -573,6 +888,8 @@ export async function* streamContractAudit(
         contractType,
         role: params.role,
         lang: params.lang,
+        playbookPolicy: effectivePolicy,
+        hasCustomPolicy,
       });
 
   for (let index = 0; index < findings.length; index += 1) {
@@ -618,6 +935,7 @@ export async function* streamContractAudit(
     userRole: params.role,
     riskScore: riskBreakdown.overallScore,
     riskBreakdown,
+    appliedPolicy: effectivePolicy,
     summaryPoints: summary.summaryPoints,
     financialHeadline: summary.financialHeadline,
     paragraphs,

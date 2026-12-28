@@ -38,6 +38,10 @@ import {
 } from '@/lib/domain/audit-shortcuts';
 import { computeContractRedlineComparison } from '@/lib/domain/diff-engine';
 import {
+  countCustomizedPolicyRules,
+  summarizePlaybookPolicy,
+} from '@/lib/domain/playbook-policy';
+import {
   CATEGORY_METADATA,
   filterFindings,
   resolveFindingCategory,
@@ -652,6 +656,20 @@ export function AuditWorkspace({
                       ? 'Moteur Déterministe'
                       : 'Deterministic Engine'}
                 </span>
+                {report.appliedPolicy &&
+                  countCustomizedPolicyRules(report.appliedPolicy) > 0 && (
+                    <>
+                      <span>·</span>
+                      <span
+                        title={summarizePlaybookPolicy(report.appliedPolicy, lang).join(' · ')}
+                        className="inline-flex items-center rounded border border-caution-border bg-caution-soft px-2 py-0.5 font-mono text-[11px] font-medium text-caution-ink tabular-nums"
+                      >
+                        {lang === 'fr'
+                          ? `Playbook perso (${countCustomizedPolicyRules(report.appliedPolicy)})`
+                          : `Custom Playbook (${countCustomizedPolicyRules(report.appliedPolicy)})`}
+                      </span>
+                    </>
+                  )}
               </div>
             </div>
           </div>

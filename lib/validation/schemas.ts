@@ -8,6 +8,7 @@ import type {
   AuditReport,
   ContractRole,
   ContractType,
+  CustomPlaybookPolicy,
   Lang,
   NegotiationRequestInput,
   NegotiationTone,
@@ -15,6 +16,7 @@ import type {
   RiskFinding,
   RiskSeverity,
 } from '../domain/types';
+import { normalizePlaybookPolicy } from '../domain/playbook-policy';
 
 export const MIN_CONTRACT_TEXT_LENGTH = 20;
 export const MAX_CONTRACT_TEXT_LENGTH = 250_000;
@@ -35,6 +37,7 @@ const ANALYZE_ALLOWED_KEYS: ReadonlySet<string> = new Set([
   'zeroRetention',
   'redactPii',
   'lang',
+  'playbookPolicy',
 ]);
 
 const NEGOTIATE_ALLOWED_KEYS: ReadonlySet<string> = new Set([
@@ -237,6 +240,14 @@ export function validateAnalyzeRequest(input: unknown): ValidationResult<Analyze
     lang = input.lang as Lang;
   }
 
+  let playbookPolicy: CustomPlaybookPolicy | undefined;
+  if (input.playbookPolicy !== undefined && input.playbookPolicy !== null) {
+    if (!isPlainRecord(input.playbookPolicy)) {
+      return fail(400, 'playbookPolicy must be a JSON object.');
+    }
+    playbookPolicy = normalizePlaybookPolicy(input.playbookPolicy);
+  }
+
   return {
     ok: true,
     data: {
@@ -247,6 +258,7 @@ export function validateAnalyzeRequest(input: unknown): ValidationResult<Analyze
       zeroRetention,
       redactPii,
       lang,
+      ...(playbookPolicy ? { playbookPolicy } : {}),
     },
   };
 }

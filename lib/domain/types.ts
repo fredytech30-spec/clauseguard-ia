@@ -29,7 +29,49 @@ export const SUPPORTED_LANGS = ['fr', 'en'] as const;
 export type Lang = (typeof SUPPORTED_LANGS)[number];
 
 export type ActiveTab = 'landing' | 'upload' | 'audit' | 'negotiate' | 'vault';
-export type VaultSection = 'vault' | 'privacy' | 'billing';
+export type VaultSection = 'vault' | 'playbook' | 'privacy' | 'billing';
+
+export type PlaybookPolicyPresetId =
+  | 'protective_freelance'
+  | 'balanced_standard'
+  | 'strict_enterprise'
+  | 'custom';
+
+export const LIABILITY_CAP_MONTHS_OPTIONS = [3, 6, 12, 24] as const;
+export type LiabilityCapMonths = (typeof LIABILITY_CAP_MONTHS_OPTIONS)[number];
+
+export const PAYMENT_TERMS_DAYS_OPTIONS = [15, 30, 45, 60] as const;
+export type PaymentTermsDays = (typeof PAYMENT_TERMS_DAYS_OPTIONS)[number];
+
+export const DEPOSIT_REQUIREMENT_OPTIONS = [0, 20, 30, 50] as const;
+export type DepositRequirementPct = (typeof DEPOSIT_REQUIREMENT_OPTIONS)[number];
+
+export const IP_ASSIGNMENT_TIMINGS = [
+  'upon_full_payment',
+  'milestone_payment',
+  'upon_delivery',
+] as const;
+export type IpAssignmentTiming = (typeof IP_ASSIGNMENT_TIMINGS)[number];
+
+export interface CustomPlaybookPolicy {
+  presetId: PlaybookPolicyPresetId;
+  liability: {
+    maxCapMonths: LiabilityCapMonths;
+    requireIndirectDamagesExclusion: boolean;
+    violationSeverity: Extract<RiskSeverity, 'CRITICAL' | 'MEDIUM'>;
+  };
+  payment: {
+    maxPaymentDays: PaymentTermsDays;
+    requireDepositPct: DepositRequirementPct;
+    requireLatePenaltyClause: boolean;
+  };
+  ip: {
+    assignmentTiming: IpAssignmentTiming;
+    protectBackgroundIp: boolean;
+    protectPersonalProjects: boolean;
+  };
+  updatedAt?: string;
+}
 
 export type CurrencyCode = 'EUR';
 export type PlanId = 'pay-per-audit' | 'freelance-pack' | 'studio-pro';
@@ -103,6 +145,7 @@ export interface AuditReport {
   userRole: ContractRole;
   riskScore: number;
   riskBreakdown?: RiskScoreBreakdown;
+  appliedPolicy?: CustomPlaybookPolicy;
   summaryPoints: string[];
   financialHeadline: string;
   paragraphs: ClauseParagraph[];
@@ -127,6 +170,7 @@ export interface AnalyzeContractInput {
   zeroRetention: boolean;
   redactPii: boolean;
   lang: Lang;
+  playbookPolicy?: CustomPlaybookPolicy;
 }
 
 export interface NegotiationRequestInput {

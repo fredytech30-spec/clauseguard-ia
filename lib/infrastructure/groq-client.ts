@@ -4,7 +4,14 @@
  * envelope validation, and schema verification without leaking secrets.
  */
 
-import type { ClauseParagraph, ContractRole, ContractType, Lang } from '../domain/types';
+import type {
+  ClauseParagraph,
+  ContractRole,
+  ContractType,
+  CustomPlaybookPolicy,
+  Lang,
+} from '../domain/types';
+import { formatPlaybookPolicyPromptGuidance } from '../domain/playbook-policy';
 import type { ValidatedGroqAuditResponse, ValidationResult } from '../validation/schemas';
 
 export const GROQ_CHAT_COMPLETIONS_URL = 'https://api.groq.com/openai/v1/chat/completions';
@@ -20,6 +27,7 @@ export interface GroqContractAuditParams {
   contractType: ContractType;
   role: ContractRole;
   lang: Lang;
+  playbookPolicy?: CustomPlaybookPolicy;
 }
 
 export interface GroqClientOptions {
@@ -99,7 +107,13 @@ export function buildGroqAuditSystemPrompt(params: {
   contractType: ContractType;
   role: ContractRole;
   lang: Lang;
+  playbookPolicy?: CustomPlaybookPolicy;
 }): string {
+  const policyGuidance = formatPlaybookPolicyPromptGuidance(
+    params.playbookPolicy,
+    params.lang
+  );
+
   if (params.lang === 'fr') {
     return `Tu es ClauseGuard IA, un juriste senior expert en audit de contrats français et européens. Analyse le contrat fourni du point de vue du rôle "${params.role}" (type: "${params.contractType}").
 Réponds UNIQUEMENT en JSON valide respectant strictement ce schéma:
@@ -122,7 +136,7 @@ Réponds UNIQUEMENT en JSON valide respectant strictement ce schéma:
     }
   ]
 }
-Ne jamais inventer de citation: exactQuote doit être un extrait verbatim du contrat.`;
+Ne jamais inventer de citation: exactQuote doit être un extrait verbatim du contrat.${policyGuidance}`;
   }
 
   return `You are ClauseGuard IA, a senior commercial & legal counsel auditing a contract from the perspective of "${params.role}" (contract type: "${params.contractType}").
@@ -146,7 +160,7 @@ Respond ONLY with valid JSON strictly following this schema:
     }
   ]
 }
-Never hallucinate quotes: exactQuote must appear verbatim in the source contract.`;
+Never hallucinate quotes: exactQuote must appear verbatim in the source contract.${policyGuidance}`;
 }
 
 function isAbortLikeError(error: unknown): boolean {
@@ -197,6 +211,7 @@ export async function requestGroqContractAudit(
     contractType: params.contractType,
     role: params.role,
     lang: params.lang,
+    playbookPolicy: params.playbookPolicy,
   });
   const numberedDoc = formatNumberedContractPrompt(params.paragraphs);
 

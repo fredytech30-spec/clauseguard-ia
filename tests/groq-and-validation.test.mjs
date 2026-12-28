@@ -1,6 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
+import fs from 'node:fs';
+import { registerHooks } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (
+      (specifier.startsWith('./') || specifier.startsWith('../')) &&
+      !/\.[a-z]+$/i.test(specifier) &&
+      context.parentURL?.startsWith('file:')
+    ) {
+      const tsUrl = new URL(`${specifier}.ts`, context.parentURL);
+      if (fs.existsSync(fileURLToPath(tsUrl))) {
+        return nextResolve(tsUrl.href, context);
+      }
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const {
   MAX_CONTRACT_TEXT_LENGTH,
   MAX_FILE_NAME_LENGTH,
   MAX_SELECTED_FINDING_IDS,
@@ -9,15 +29,15 @@ import {
   validateAnalyzeRequest,
   validateGroqAuditResponse,
   validateNegotiateRequest,
-} from '../lib/validation/schemas.ts';
-import {
+} = await import('../lib/validation/schemas.ts');
+const {
   DEFAULT_GROQ_MODEL,
   buildGroqAuditSystemPrompt,
   formatNumberedContractPrompt,
   isRetryableGroqStatus,
   parseRetryAfterMs,
   requestGroqContractAudit,
-} from '../lib/infrastructure/groq-client.ts';
+} = await import('../lib/infrastructure/groq-client.ts');
 
 function makeValidReport() {
   return {

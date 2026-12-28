@@ -15,6 +15,7 @@ export interface CommandItem {
     | 'tab'
     | 'billing'
     | 'privacy'
+    | 'playbook'
     | 'finding'
     | 'negotiate'
     | 'print'
@@ -314,6 +315,17 @@ export function buildCommandItems(input: BuildCommandItemsInput): CommandItem[] 
     keywords: 'vault coffre fort history archive reports',
     targetType: 'tab',
     payload: 'vault',
+  });
+
+  items.push({
+    id: 'nav-playbook',
+    category: 'navigation',
+    title: isFr ? 'Ouvrir le Playbook Studio' : 'Open Playbook Studio',
+    subtitle: isFr
+      ? 'Personnaliser plafond de responsabilité, paiement et PI'
+      : 'Customize liability cap, payment terms, and IP triggers',
+    keywords: 'playbook studio policy rules liability payment ip regles',
+    targetType: 'playbook',
   });
 
   items.push({

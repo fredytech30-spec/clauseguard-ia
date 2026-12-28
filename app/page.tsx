@@ -30,10 +30,16 @@ import {
   calculateDemoTopUpCredits,
   getLocalizedPricingPlans,
 } from '@/lib/domain/plans';
+import {
+  DEFAULT_PLAYBOOK_POLICY,
+  PLAYBOOK_STORAGE_KEY,
+  normalizePlaybookPolicy,
+} from '@/lib/domain/playbook-policy';
 import type {
   ActiveTab,
   AuditReport,
   ContractRole,
+  CustomPlaybookPolicy,
   Lang,
   VaultSection,
 } from '@/lib/types';
@@ -42,6 +48,7 @@ const STORAGE_KEYS = {
   vault: 'clauseguard_vault_v1',
   credits: 'clauseguard_credits_v1',
   zeroRetention: 'clauseguard_zero_retention_v1',
+  playbookPolicy: PLAYBOOK_STORAGE_KEY,
 } as const;
 
 export default function ClauseGuardPage() {
@@ -53,6 +60,9 @@ export default function ClauseGuardPage() {
   const [credits, setCredits] = useState<number>(DEFAULT_STARTER_CREDITS);
   const [zeroRetentionDefault, setZeroRetentionDefault] = useState<boolean>(true);
   const [history, setHistory] = useState<AuditReport[]>([]);
+  const [playbookPolicy, setPlaybookPolicy] = useState<CustomPlaybookPolicy>(
+    DEFAULT_PLAYBOOK_POLICY
+  );
   const [hydrated, setHydrated] = useState<boolean>(false);
 
   // Audit session state
@@ -90,6 +100,11 @@ export default function ClauseGuardPage() {
       const savedZero = window.localStorage.getItem(STORAGE_KEYS.zeroRetention);
       if (savedZero !== null) {
         setZeroRetentionDefault(savedZero === 'true');
+      }
+
+      const savedPolicy = window.localStorage.getItem(STORAGE_KEYS.playbookPolicy);
+      if (savedPolicy) {
+        setPlaybookPolicy(normalizePlaybookPolicy(JSON.parse(savedPolicy)));
       }
     } catch {
       // Ignore storage access errors in restricted environments
@@ -130,6 +145,19 @@ export default function ClauseGuardPage() {
       // Ignore storage errors
     }
   }, [history, hydrated]);
+
+  // Persist Playbook Studio policy
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEYS.playbookPolicy,
+        JSON.stringify(playbookPolicy)
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [playbookPolicy, hydrated]);
 
   const handleTabChange = (tab: 'landing' | 'upload' | 'vault') => {
     if (streamState.isStreaming) {
@@ -200,6 +228,7 @@ export default function ClauseGuardPage() {
     const outcome = await startAudit({
       ...payload,
       lang,
+      playbookPolicy,
     });
 
     if (outcome.status === 'aborted') {
@@ -326,6 +355,11 @@ export default function ClauseGuardPage() {
           break;
         case 'privacy':
           setVaultInitialSection('privacy');
+          setActiveTab('vault');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          break;
+        case 'playbook':
+          setVaultInitialSection('playbook');
           setActiveTab('vault');
           window.scrollTo({ top: 0, behavior: 'smooth' });
           break;
@@ -758,6 +792,12 @@ export default function ClauseGuardPage() {
                   initialText={prefillText}
                   initialRole={prefillRole}
                   isAnalyzing={streamState.isStreaming}
+                  playbookPolicy={playbookPolicy}
+                  onOpenPlaybook={() => {
+                    setVaultInitialSection('playbook');
+                    setActiveTab('vault');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
                   onAnalyze={handleAnalyze}
                 />
               </div>
@@ -825,6 +865,8 @@ export default function ClauseGuardPage() {
                 credits={credits}
                 zeroRetentionDefault={zeroRetentionDefault}
                 onToggleZeroRetentionDefault={setZeroRetentionDefault}
+                playbookPolicy={playbookPolicy}
+                onChangePlaybookPolicy={setPlaybookPolicy}
                 onOpenReport={handleOpenReportFromVault}
                 onDeleteReport={handleDeleteReport}
                 onPurgeAll={handlePurgeAll}

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Check,
   CreditCard,
@@ -11,21 +11,28 @@ import {
   Plus,
   Shield,
   ShieldCheck,
+  SlidersHorizontal,
   Trash2,
   Zap,
 } from 'lucide-react';
 import type {
   AuditReport,
   ContractRole,
+  CustomPlaybookPolicy,
   Lang,
   VaultSection,
 } from '@/lib/types';
+import {
+  DEFAULT_PLAYBOOK_POLICY,
+  countCustomizedPolicyRules,
+} from '@/lib/domain/playbook-policy';
 import {
   DEMO_TOP_UP_CREDITS,
   getLocalizedPricingPlans,
   type LocalizedPlanView,
 } from '@/lib/domain/plans';
 import { EmptyState } from '@/components/EmptyState';
+import { PlaybookEditor } from '@/components/PlaybookEditor';
 import { useToast } from '@/components/ToastProvider';
 
 interface VaultAndBillingProps {
@@ -34,6 +41,8 @@ interface VaultAndBillingProps {
   credits: number;
   zeroRetentionDefault: boolean;
   onToggleZeroRetentionDefault: (v: boolean) => void;
+  playbookPolicy?: CustomPlaybookPolicy;
+  onChangePlaybookPolicy?: (nextPolicy: CustomPlaybookPolicy) => void;
   onOpenReport: (r: AuditReport) => void;
   onDeleteReport: (id: string) => void;
   onPurgeAll: () => void;
@@ -73,6 +82,8 @@ export function VaultAndBilling({
   credits,
   zeroRetentionDefault,
   onToggleZeroRetentionDefault,
+  playbookPolicy = DEFAULT_PLAYBOOK_POLICY,
+  onChangePlaybookPolicy,
   onOpenReport,
   onDeleteReport,
   onPurgeAll,
@@ -84,6 +95,11 @@ export function VaultAndBilling({
   const [confirmPurge, setConfirmPurge] = useState(false);
   const toast = useToast();
   const plans = getLocalizedPricingPlans(lang);
+  const customizedRuleCount = countCustomizedPolicyRules(playbookPolicy);
+
+  useEffect(() => {
+    setActiveSection(initialSection);
+  }, [initialSection]);
 
   const handlePurge = () => {
     onPurgeAll();
@@ -156,6 +172,18 @@ export function VaultAndBilling({
                 icon: FileText,
                 labelFr: `Historique (${history.length})`,
                 labelEn: `Vault (${history.length})`,
+              },
+              {
+                id: 'playbook',
+                icon: SlidersHorizontal,
+                labelFr:
+                  customizedRuleCount > 0
+                    ? `Playbook (${customizedRuleCount})`
+                    : 'Playbook Studio',
+                labelEn:
+                  customizedRuleCount > 0
+                    ? `Playbook (${customizedRuleCount})`
+                    : 'Playbook Studio',
               },
               {
                 id: 'privacy',
@@ -318,7 +346,19 @@ export function VaultAndBilling({
         </section>
       )}
 
-      {/* SECTION 2: ZERO-RETENTION PRIVACY CENTER */}
+      {/* SECTION 2: PLAYBOOK STUDIO */}
+      {activeSection === 'playbook' && (
+        <PlaybookEditor
+          lang={lang}
+          policy={playbookPolicy}
+          onChangePolicy={(nextPolicy) => {
+            onChangePlaybookPolicy?.(nextPolicy);
+          }}
+          onStartNewAudit={onStartNewAudit}
+        />
+      )}
+
+      {/* SECTION 3: ZERO-RETENTION PRIVACY CENTER */}
       {activeSection === 'privacy' && (
         <section className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
           {/* Zero-Retention Toggle Card */}
