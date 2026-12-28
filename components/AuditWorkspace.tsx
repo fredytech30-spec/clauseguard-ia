@@ -12,6 +12,7 @@ import {
   FileDiff,
   FileText,
   FilterX,
+  Keyboard,
   Lock,
   Printer,
   Scale,
@@ -23,6 +24,12 @@ import {
   RiskTelemetryPanel,
   ScoreMethodologyDrawer,
 } from '@/components/RiskTelemetryPanel';
+import { ShortcutsModal } from '@/components/ShortcutsModal';
+import { useAuditShortcuts } from '@/hooks/useAuditShortcuts';
+import {
+  getNextSteppedFindingIndex,
+  resolveActiveFinding,
+} from '@/lib/domain/audit-shortcuts';
 import { computeContractRedlineComparison } from '@/lib/domain/diff-engine';
 import {
   CATEGORY_METADATA,
@@ -240,6 +247,8 @@ export function AuditWorkspace({
   const [activeFilter, setActiveFilter] = useState<FilterTab>('ALL');
   const [activeCategory, setActiveCategory] = useState<RiskCategory | 'ALL'>('ALL');
   const [isMethodologyOpen, setIsMethodologyOpen] = useState<boolean>(false);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState<boolean>(false);
+  const [liveAnnouncement, setLiveAnnouncement] = useState<string>('');
   const [mobileTab, setMobileTab] = useState<MobileTab>('analysis');
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>('audit');
   const [activeFindingId, setActiveFindingId] = useState<string | null>(
@@ -301,15 +310,31 @@ export function AuditWorkspace({
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference - (clampedScore / 100) * circumference;
 
+  const activeFinding = useMemo(
+    () => resolveActiveFinding(filteredFindings, report.findings, activeFindingId),
+    [filteredFindings, report.findings, activeFindingId]
+  );
+
+  const getScrollBehavior = (): ScrollBehavior => {
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return 'auto';
+    }
+    return 'smooth';
+  };
+
   const handleLocateInDocument = (finding: RiskFinding) => {
     setWorkspaceView('audit');
     setActiveFindingId(finding.id);
     setMobileTab('document');
     const key = `${finding.page}-${finding.paragraph}`;
+    const behavior = getScrollBehavior();
     requestAnimationFrame(() => {
       const el = paragraphRefs.current[key];
       if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.scrollIntoView({ behavior, block: 'center' });
       }
     });
   };
@@ -324,13 +349,90 @@ export function AuditWorkspace({
       setActiveCategory('ALL');
     }
     setMobileTab('analysis');
+    const behavior = getScrollBehavior();
     requestAnimationFrame(() => {
       const el = cardRefs.current[finding.id];
       if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.scrollIntoView({ behavior, block: 'center' });
       }
     });
   };
+
+  const handleStepFinding = (direction: 1 | -1) => {
+    const list = filteredFindings.length > 0 ? filteredFindings : report.findings;
+    if (list.length === 0) return;
+
+    const nextIndex = getNextSteppedFindingIndex(list, activeFindingId, direction);
+    if (nextIndex < 0 || nextIndex >= list.length) return;
+
+    const nextFinding = list[nextIndex];
+    setWorkspaceView('audit');
+    setMobileTab('analysis');
+    setActiveFindingId(nextFinding.id);
+    setLiveAnnouncement(
+      lang === 'fr'
+        ? `Clause ${nextIndex + 1} sur ${list.length} : ${nextFinding.title} (${nextFinding.articleRef})`
+        : `Finding ${nextIndex + 1} of ${list.length}: ${nextFinding.title} (${nextFinding.articleRef})`
+    );
+
+    const behavior = getScrollBehavior();
+    requestAnimationFrame(() => {
+      const el = cardRefs.current[nextFinding.id];
+      if (el) {
+        el.scrollIntoView({ behavior, block: 'center' });
+      }
+    });
+  };
+
+  const handleToggleActiveFindingSelection = () => {
+    if (!activeFinding) return;
+    const willSelect = !selectedIds.includes(activeFinding.id);
+    setActiveFindingId(activeFinding.id);
+    onToggleSelect(activeFinding.id);
+    setLiveAnnouncement(
+      lang === 'fr'
+        ? willSelect
+          ? `Clause incluse dans la négociation : ${activeFinding.title}`
+          : `Clause retirée de la négociation : ${activeFinding.title}`
+        : willSelect
+          ? `Included in negotiation: ${activeFinding.title}`
+          : `Removed from negotiation: ${activeFinding.title}`
+    );
+  };
+
+  useAuditShortcuts({
+    enabled: !isMethodologyOpen,
+    isShortcutsModalOpen: isShortcutsOpen,
+    onNextFinding: () => handleStepFinding(1),
+    onPrevFinding: () => handleStepFinding(-1),
+    onToggleSelectActive: handleToggleActiveFindingSelection,
+    onLocateActive: () => {
+      if (!activeFinding) return;
+      handleLocateInDocument(activeFinding);
+      setLiveAnnouncement(
+        lang === 'fr'
+          ? `Localisation dans le contrat : ${activeFinding.articleRef}`
+          : `Located in contract: ${activeFinding.articleRef}`
+      );
+    },
+    onOpenNegotiate,
+    onToggleDiffView: () =>
+      setWorkspaceView((prev) => {
+        const next = prev === 'audit' ? 'diff' : 'audit';
+        setLiveAnnouncement(
+          lang === 'fr'
+            ? next === 'diff'
+              ? 'Vue Redline V1/V2 activée.'
+              : 'Vue Audit activée.'
+            : next === 'diff'
+              ? 'Switched to V1/V2 Redline Diff view.'
+              : 'Switched to Audit view.'
+        );
+        return next;
+      }),
+    onToggleHelp: () => setIsShortcutsOpen((prev) => !prev),
+    onCloseHelp: () => setIsShortcutsOpen(false),
+  });
 
   // Focus and scroll to a clause requested externally (e.g., via Cmd+K Command Palette)
   useEffect(() => {
@@ -485,6 +587,29 @@ export function AuditWorkspace({
               {report.piiRedactedCount}{' '}
               {lang === 'fr' ? 'PII masquées' : 'PII redacted'}
             </span>
+
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={isShortcutsOpen}
+              onClick={() => setIsShortcutsOpen(true)}
+              title={
+                lang === 'fr'
+                  ? 'Raccourcis clavier (?)'
+                  : 'Keyboard shortcuts (?)'
+              }
+              aria-label={
+                lang === 'fr'
+                  ? 'Ouvrir l’aide des raccourcis clavier'
+                  : 'Open keyboard shortcuts help'
+              }
+              className="print:hidden hidden h-8 items-center gap-1.5 rounded-md border border-hairline bg-surface px-2.5 text-xs font-medium text-obsidian transition-colors duration-150 hover:bg-stonebg sm:inline-flex"
+            >
+              <Keyboard className="h-3.5 w-3.5 text-ink-subtle" aria-hidden="true" />
+              <kbd className="rounded border border-hairline bg-alabaster px-1.5 py-0.5 font-mono text-xs font-semibold text-obsidian">
+                ?
+              </kbd>
+            </button>
 
             <button
               type="button"
@@ -806,8 +931,52 @@ export function AuditWorkspace({
             )}
           </div>
 
+          {/* Power-User Keyboard Shortcuts Hint Bar */}
+          <div className="print:hidden mt-3 hidden items-center justify-between rounded-md border border-hairline bg-surface px-3 py-1.5 text-xs text-ink-subtle lg:flex">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="inline-flex items-center gap-1">
+                <kbd className="rounded border border-hairline bg-alabaster px-1.5 py-0.5 font-mono text-xs font-semibold text-obsidian">
+                  J
+                </kbd>
+                <span>/</span>
+                <kbd className="rounded border border-hairline bg-alabaster px-1.5 py-0.5 font-mono text-xs font-semibold text-obsidian">
+                  K
+                </kbd>
+                <span>{lang === 'fr' ? 'naviguer' : 'navigate'}</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="rounded border border-hairline bg-alabaster px-1.5 py-0.5 font-mono text-xs font-semibold text-obsidian">
+                  X
+                </kbd>
+                <span>{lang === 'fr' ? 'sélectionner' : 'select'}</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="rounded border border-hairline bg-alabaster px-1.5 py-0.5 font-mono text-xs font-semibold text-obsidian">
+                  L
+                </kbd>
+                <span>{lang === 'fr' ? 'localiser' : 'locate'}</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="rounded border border-hairline bg-alabaster px-1.5 py-0.5 font-mono text-xs font-semibold text-obsidian">
+                  D
+                </kbd>
+                <span>Redline</span>
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsShortcutsOpen(true)}
+              className="inline-flex items-center gap-1 font-medium text-obsidian underline-offset-2 hover:underline"
+            >
+              <kbd className="rounded border border-hairline bg-alabaster px-1.5 py-0.5 font-mono text-xs font-semibold text-obsidian">
+                ?
+              </kbd>
+              <span>{lang === 'fr' ? 'Tous les raccourcis' : 'All shortcuts'}</span>
+            </button>
+          </div>
+
           {/* Structured Clause Cards */}
-          <div className="mt-4 space-y-3">
+          <div className="mt-3 space-y-3">
             {filteredFindings.length === 0 ? (
               <div className="rounded-lg border border-hairline bg-surface p-6 text-center">
                 <p className="text-xs font-medium text-ink-subtle">
@@ -842,6 +1011,9 @@ export function AuditWorkspace({
                 return (
                   <article
                     key={finding.id}
+                    data-finding-id={finding.id}
+                    aria-current={isActive ? 'true' : undefined}
+                    onClick={() => setActiveFindingId(finding.id)}
                     ref={(el) => {
                       cardRefs.current[finding.id] = el as HTMLDivElement | null;
                     }}
@@ -973,6 +1145,10 @@ export function AuditWorkspace({
           : 'Disclaimer: ClauseGuard IA provides informational contract analysis and drafting assistance. This tool does not constitute legal advice or legal representation and does not replace a licensed attorney.'}
       </footer>
 
+      <div className="sr-only" role="status" aria-live="polite">
+        {liveAnnouncement}
+      </div>
+
       <ScoreMethodologyDrawer
         isOpen={isMethodologyOpen}
         lang={lang}
@@ -980,6 +1156,12 @@ export function AuditWorkspace({
         findings={report.findings}
         onClose={() => setIsMethodologyOpen(false)}
         onSelectFinding={handleJumpToCard}
+      />
+
+      <ShortcutsModal
+        isOpen={isShortcutsOpen}
+        lang={lang}
+        onClose={() => setIsShortcutsOpen(false)}
       />
     </div>
   );
