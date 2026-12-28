@@ -4,6 +4,7 @@
  */
 
 import type {
+  AuditReport,
   CategoryRiskBreakdown,
   FindingScoreContribution,
   Lang,
@@ -495,5 +496,201 @@ export function explainRiskBreakdown(breakdown: RiskScoreBreakdown, lang: Lang):
     return lang === 'fr'
       ? `${label} (poids ×${cat.weight.toFixed(2)}) : ${cat.contributionSharePct}% du risque (${cat.findingCount} clause(s), +${cat.contributionPoints} pts).`
       : `${label} (weight ×${cat.weight.toFixed(2)}): ${cat.contributionSharePct}% of risk (${cat.findingCount} finding(s), +${cat.contributionPoints} pts).`;
+  });
+}
+
+export type TelemetryTone = 'critical' | 'caution' | 'safe' | 'neutral';
+
+export interface CategoryTelemetryRow {
+  category: RiskCategory;
+  label: string;
+  shortLabel: string;
+  rationale: string;
+  score: number;
+  tone: TelemetryTone;
+  weight: number;
+  weightSharePct: number;
+  contributionPoints: number;
+  contributionSharePct: number;
+  findingCount: number;
+  criticalCount: number;
+  mediumCount: number;
+  infoCount: number;
+  findingIds: string[];
+  topDriverTitle: string | null;
+  isActive: boolean;
+}
+
+export interface MethodologyCategoryWeightRow {
+  category: RiskCategory;
+  label: string;
+  rationale: string;
+  weight: number;
+  weightSharePct: number;
+}
+
+export interface MethodologyAuditSummary {
+  methodologyVersion: string;
+  baselineScore: number;
+  rawPenaltyPoints: number;
+  unclampedScore: number;
+  overallScore: number;
+  clamped: boolean;
+  minActiveScore: number;
+  maxRiskScore: number;
+  riskLevel: RiskLevel;
+  hasFindings: boolean;
+  severityPoints: Readonly<Record<RiskSeverity, number>>;
+  diminishingSchedule: readonly { occurrenceLabel: string; multiplier: number }[];
+  categoryWeights: MethodologyCategoryWeightRow[];
+}
+
+/**
+ * Returns the report's persisted RiskScoreBreakdown when structurally valid,
+ * or deterministically recomputes it from findings for legacy saved reports.
+ */
+export function resolveReportRiskBreakdown(
+  report: Pick<AuditReport, 'riskBreakdown' | 'findings'>
+): RiskScoreBreakdown {
+  const existing = report.riskBreakdown;
+  if (
+    existing &&
+    Array.isArray(existing.categories) &&
+    existing.categories.length === ORDERED_RISK_CATEGORIES.length &&
+    Array.isArray(existing.topDrivers) &&
+    typeof existing.overallScore === 'number'
+  ) {
+    return existing;
+  }
+  return scoreContractRisk(report.findings ?? []);
+}
+
+export function resolveCategoryTelemetryTone(category: CategoryRiskBreakdown): TelemetryTone {
+  if (category.findingCount === 0) return 'neutral';
+  if (category.criticalCount > 0 || category.score >= 70) return 'critical';
+  if (category.mediumCount > 0 || category.score >= 40) return 'caution';
+  return 'safe';
+}
+
+/**
+ * Builds localized, display-ready telemetry rows across all 6 legal categories.
+ */
+export function buildCategoryTelemetryRows(
+  breakdown: RiskScoreBreakdown,
+  lang: Lang
+): CategoryTelemetryRow[] {
+  const byCategory = new Map<RiskCategory, CategoryRiskBreakdown>();
+  for (const item of breakdown.categories) {
+    byCategory.set(item.category, item);
+  }
+
+  const ordered = breakdown.categories.length === ORDERED_RISK_CATEGORIES.length
+    ? breakdown.categories
+    : ORDERED_RISK_CATEGORIES.map((category) => {
+        const found = byCategory.get(category);
+        return (
+          found ?? {
+            category,
+            weight: CATEGORY_WEIGHTS[category],
+            weightSharePct: WEIGHT_SHARES_PCT[category],
+            score: 0,
+            contributionPoints: 0,
+            contributionSharePct: 0,
+            findingCount: 0,
+            criticalCount: 0,
+            mediumCount: 0,
+            infoCount: 0,
+            findingIds: [],
+            topDriverTitle: null,
+          }
+        );
+      });
+
+  return ordered.map((cat) => {
+    const meta = CATEGORY_METADATA[cat.category];
+    return {
+      category: cat.category,
+      label: meta.label[lang],
+      shortLabel: meta.shortLabel[lang],
+      rationale: meta.rationale[lang],
+      score: Math.max(0, Math.min(100, Math.round(cat.score))),
+      tone: resolveCategoryTelemetryTone(cat),
+      weight: cat.weight,
+      weightSharePct: cat.weightSharePct,
+      contributionPoints: cat.contributionPoints,
+      contributionSharePct: cat.contributionSharePct,
+      findingCount: cat.findingCount,
+      criticalCount: cat.criticalCount,
+      mediumCount: cat.mediumCount,
+      infoCount: cat.infoCount,
+      findingIds: [...cat.findingIds],
+      topDriverTitle: cat.topDriverTitle,
+      isActive: cat.findingCount > 0,
+    };
+  });
+}
+
+/**
+ * Builds live mathematical methodology parameters for the "Méthodologie du Score" drawer.
+ */
+export function buildMethodologySummary(
+  breakdown: RiskScoreBreakdown,
+  lang: Lang
+): MethodologyAuditSummary {
+  const hasFindings = breakdown.categories.some((c) => c.findingCount > 0);
+  const unclampedScore = Math.round(breakdown.baselineScore + breakdown.rawPenaltyPoints);
+
+  return {
+    methodologyVersion: breakdown.methodologyVersion || RISK_SCORING_METHODOLOGY_VERSION,
+    baselineScore: breakdown.baselineScore,
+    rawPenaltyPoints: breakdown.rawPenaltyPoints,
+    unclampedScore,
+    overallScore: breakdown.overallScore,
+    clamped: breakdown.clamped,
+    minActiveScore: MIN_ACTIVE_SCORE,
+    maxRiskScore: MAX_RISK_SCORE,
+    riskLevel: breakdown.riskLevel,
+    hasFindings,
+    severityPoints: SEVERITY_BASE_POINTS,
+    diminishingSchedule: [
+      {
+        occurrenceLabel: lang === 'fr' ? '1re clause dans la catégorie' : '1st finding in category',
+        multiplier: getDiminishingFactor(0),
+      },
+      {
+        occurrenceLabel: lang === 'fr' ? '2e clause dans la catégorie' : '2nd finding in category',
+        multiplier: getDiminishingFactor(1),
+      },
+      {
+        occurrenceLabel: lang === 'fr' ? '3e clause et suivantes' : '3rd+ finding in category',
+        multiplier: getDiminishingFactor(2),
+      },
+    ],
+    categoryWeights: ORDERED_RISK_CATEGORIES.map((category) => ({
+      category,
+      label: CATEGORY_METADATA[category].label[lang],
+      rationale: CATEGORY_METADATA[category].rationale[lang],
+      weight: CATEGORY_WEIGHTS[category],
+      weightSharePct: WEIGHT_SHARES_PCT[category],
+    })),
+  };
+}
+
+/**
+ * Filters findings by both severity tab and optional legal risk category.
+ */
+export function filterFindings(
+  findings: readonly RiskFinding[],
+  severityFilter: 'ALL' | RiskSeverity,
+  categoryFilter: 'ALL' | RiskCategory
+): RiskFinding[] {
+  return findings.filter((finding) => {
+    if (severityFilter !== 'ALL' && finding.severity !== severityFilter) {
+      return false;
+    }
+    if (categoryFilter !== 'ALL' && resolveFindingCategory(finding) !== categoryFilter) {
+      return false;
+    }
+    return true;
   });
 }

@@ -5,11 +5,13 @@ import {
   AlertOctagon,
   AlertTriangle,
   ArrowLeft,
+  BookOpen,
   CheckCircle2,
   Crosshair,
   EyeOff,
   FileDiff,
   FileText,
+  FilterX,
   Lock,
   Printer,
   Scale,
@@ -17,12 +19,23 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { ContractDiffView } from '@/components/ContractDiffView';
+import {
+  RiskTelemetryPanel,
+  ScoreMethodologyDrawer,
+} from '@/components/RiskTelemetryPanel';
 import { computeContractRedlineComparison } from '@/lib/domain/diff-engine';
+import {
+  CATEGORY_METADATA,
+  filterFindings,
+  resolveFindingCategory,
+  resolveReportRiskBreakdown,
+} from '@/lib/domain/risk-scorer';
 import type {
   AuditReport,
   ContractRole,
   ContractType,
   Lang,
+  RiskCategory,
   RiskFinding,
   RiskSeverity,
 } from '@/lib/types';
@@ -225,6 +238,8 @@ export function AuditWorkspace({
   focusedFindingRequest,
 }: AuditWorkspaceProps) {
   const [activeFilter, setActiveFilter] = useState<FilterTab>('ALL');
+  const [activeCategory, setActiveCategory] = useState<RiskCategory | 'ALL'>('ALL');
+  const [isMethodologyOpen, setIsMethodologyOpen] = useState<boolean>(false);
   const [mobileTab, setMobileTab] = useState<MobileTab>('analysis');
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>('audit');
   const [activeFindingId, setActiveFindingId] = useState<string | null>(
@@ -262,10 +277,18 @@ export function AuditWorkspace({
     return map;
   }, [report.findings]);
 
-  const filteredFindings = useMemo(() => {
-    if (activeFilter === 'ALL') return report.findings;
-    return report.findings.filter((f) => f.severity === activeFilter);
-  }, [report.findings, activeFilter]);
+  const riskBreakdown = useMemo(() => resolveReportRiskBreakdown(report), [report]);
+
+  const filteredFindings = useMemo(
+    () => filterFindings(report.findings, activeFilter, activeCategory),
+    [report.findings, activeFilter, activeCategory]
+  );
+
+  useEffect(() => {
+    setActiveCategory('ALL');
+    setActiveFilter('ALL');
+    setActiveFindingId(report.findings[0]?.id ?? null);
+  }, [report.id, report.findings]);
 
   const projectedDelta = useMemo(
     () => computeContractRedlineComparison(report, selectedIds).scoreDelta,
@@ -297,6 +320,9 @@ export function AuditWorkspace({
     if (activeFilter !== 'ALL' && activeFilter !== finding.severity) {
       setActiveFilter('ALL');
     }
+    if (activeCategory !== 'ALL' && resolveFindingCategory(finding) !== activeCategory) {
+      setActiveCategory('ALL');
+    }
     setMobileTab('analysis');
     requestAnimationFrame(() => {
       const el = cardRefs.current[finding.id];
@@ -315,6 +341,7 @@ export function AuditWorkspace({
     setWorkspaceView('audit');
     setActiveFindingId(target.id);
     setActiveFilter('ALL');
+    setActiveCategory('ALL');
     setMobileTab('analysis');
 
     const key = `${target.page}-${target.paragraph}`;
@@ -682,6 +709,17 @@ export function AuditWorkspace({
                   </p>
                 </div>
               </div>
+
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded={isMethodologyOpen}
+                onClick={() => setIsMethodologyOpen(true)}
+                className="print:hidden inline-flex items-center gap-1.5 self-start rounded-md border border-hairline bg-alabaster px-2.5 py-1.5 text-xs font-medium text-obsidian transition-colors duration-150 hover:bg-stonebg sm:ml-auto"
+              >
+                <BookOpen className="h-3.5 w-3.5 text-ink-subtle" aria-hidden="true" />
+                <span>{lang === 'fr' ? 'Comment est calculé ce score ?' : 'How is this scored?'}</span>
+              </button>
             </div>
 
             {/* Financial Exposure Headline */}
@@ -706,6 +744,18 @@ export function AuditWorkspace({
               </ul>
             )}
           </div>
+
+          {/* Category Risk Telemetry Panel */}
+          <RiskTelemetryPanel
+            lang={lang}
+            breakdown={riskBreakdown}
+            findings={report.findings}
+            activeCategory={activeCategory}
+            isMethodologyOpen={isMethodologyOpen}
+            onSelectCategory={setActiveCategory}
+            onOpenMethodology={() => setIsMethodologyOpen(true)}
+            onSelectFinding={handleJumpToCard}
+          />
 
           {/* Filter Tabs */}
           <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
@@ -743,15 +793,43 @@ export function AuditWorkspace({
                 );
               })}
             </div>
+
+            {activeCategory !== 'ALL' && (
+              <button
+                type="button"
+                onClick={() => setActiveCategory('ALL')}
+                className="print:hidden inline-flex items-center gap-1.5 rounded-md border border-obsidian bg-surface px-2.5 py-1.5 text-xs font-medium text-obsidian transition-colors duration-150 hover:bg-stonebg"
+              >
+                <span>{CATEGORY_METADATA[activeCategory].shortLabel[lang]}</span>
+                <FilterX className="h-3.5 w-3.5 text-ink-subtle" aria-hidden="true" />
+              </button>
+            )}
           </div>
 
           {/* Structured Clause Cards */}
           <div className="mt-4 space-y-3">
             {filteredFindings.length === 0 ? (
-              <div className="rounded-lg border border-hairline bg-surface p-6 text-center text-xs text-ink-subtle">
-                {lang === 'fr'
-                  ? 'Aucune clause dans cette catégorie.'
-                  : 'No clauses in this category.'}
+              <div className="rounded-lg border border-hairline bg-surface p-6 text-center">
+                <p className="text-xs font-medium text-ink-subtle">
+                  {lang === 'fr'
+                    ? 'Aucune clause ne correspond aux filtres sélectionnés.'
+                    : 'No clauses match the selected filters.'}
+                </p>
+                {(activeFilter !== 'ALL' || activeCategory !== 'ALL') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveFilter('ALL');
+                      setActiveCategory('ALL');
+                    }}
+                    className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-hairline bg-alabaster px-3 py-1.5 text-xs font-medium text-obsidian transition-colors duration-150 hover:bg-stonebg"
+                  >
+                    <FilterX className="h-3.5 w-3.5 text-ink-subtle" aria-hidden="true" />
+                    <span>
+                      {lang === 'fr' ? 'Réinitialiser les filtres' : 'Reset filters'}
+                    </span>
+                  </button>
+                )}
               </div>
             ) : (
               filteredFindings.map((finding) => {
@@ -759,6 +837,7 @@ export function AuditWorkspace({
                 const SeverityIcon = style.icon;
                 const isSelected = selectedIds.includes(finding.id);
                 const isActive = activeFindingId === finding.id;
+                const findingCategory = resolveFindingCategory(finding);
 
                 return (
                   <article
@@ -784,6 +863,10 @@ export function AuditWorkspace({
 
                         <span className="rounded border border-hairline bg-alabaster px-1.5 py-0.5 font-mono text-xs font-medium text-obsidian">
                           {finding.articleRef}
+                        </span>
+
+                        <span className="rounded border border-hairline bg-stonebg px-1.5 py-0.5 text-xs font-medium text-ink-secondary">
+                          {CATEGORY_METADATA[findingCategory].shortLabel[lang]}
                         </span>
 
                         <span className="font-mono text-xs text-ink-muted tabular-nums">
@@ -889,6 +972,15 @@ export function AuditWorkspace({
           ? 'Avertissement : ClauseGuard IA fournit une analyse informative et une aide à la rédaction contractuelle. Cet outil ne constitue pas un conseil juridique au sens de la loi du 31 décembre 1971 et ne remplace pas un avocat inscrit au barreau.'
           : 'Disclaimer: ClauseGuard IA provides informational contract analysis and drafting assistance. This tool does not constitute legal advice or legal representation and does not replace a licensed attorney.'}
       </footer>
+
+      <ScoreMethodologyDrawer
+        isOpen={isMethodologyOpen}
+        lang={lang}
+        breakdown={riskBreakdown}
+        findings={report.findings}
+        onClose={() => setIsMethodologyOpen(false)}
+        onSelectFinding={handleJumpToCard}
+      />
     </div>
   );
 }
