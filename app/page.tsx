@@ -226,7 +226,21 @@ export default function ClauseGuardPage() {
       });
 
       if (!response.ok) {
-        const errData = (await response.json().catch(() => ({}))) as { error?: string };
+        const errData = (await response.json().catch(() => ({}))) as {
+          error?: string;
+          retryAfterSeconds?: number;
+        };
+        if (response.status === 429) {
+          const retryHeader = response.headers.get('Retry-After');
+          const waitSeconds =
+            errData.retryAfterSeconds ??
+            (retryHeader ? Number.parseInt(retryHeader, 10) : undefined);
+          throw new Error(
+            lang === 'fr'
+              ? `Limite de requêtes atteinte. Réessayez dans ${waitSeconds && waitSeconds > 0 ? `${waitSeconds} s` : 'quelques secondes'}.`
+              : `Rate limit reached. Please retry in ${waitSeconds && waitSeconds > 0 ? `${waitSeconds}s` : 'a few seconds'}.`
+          );
+        }
         throw new Error(
           errData.error ??
             (lang === 'fr'

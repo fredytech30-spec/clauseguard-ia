@@ -19,9 +19,30 @@ import type {
 export const MIN_CONTRACT_TEXT_LENGTH = 20;
 export const MAX_CONTRACT_TEXT_LENGTH = 250_000;
 export const MAX_FILE_NAME_LENGTH = 180;
+export const MAX_FINDING_ID_LENGTH = 128;
+export const MAX_FINDING_FIELD_LENGTH = 8_000;
 export const MAX_SELECTED_FINDING_IDS = 200;
+export const MAX_REPORT_FINDINGS = 200;
+export const MAX_REPORT_PARAGRAPHS = 5_000;
 export const MAX_GROQ_FINDINGS = 50;
 export const MAX_SUMMARY_POINTS = 4;
+
+const ANALYZE_ALLOWED_KEYS: ReadonlySet<string> = new Set([
+  'text',
+  'fileName',
+  'role',
+  'contractType',
+  'zeroRetention',
+  'redactPii',
+  'lang',
+]);
+
+const NEGOTIATE_ALLOWED_KEYS: ReadonlySet<string> = new Set([
+  'report',
+  'selectedFindingIds',
+  'tone',
+  'lang',
+]);
 
 const VALID_ROLES: ReadonlySet<string> = new Set<ContractRole>([
   'freelancer',
@@ -88,6 +109,34 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+const FORBIDDEN_OBJECT_KEYS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
+
+function findUnexpectedKey(
+  record: Record<string, unknown>,
+  allowedKeys: ReadonlySet<string>
+): string | null {
+  for (const key of Object.getOwnPropertyNames(record)) {
+    if (FORBIDDEN_OBJECT_KEYS.has(key) || !allowedKeys.has(key)) {
+      return key;
+    }
+  }
+  return null;
+}
+
+function sanitizeFileName(raw: unknown): string {
+  if (typeof raw !== 'string') return 'contract.txt';
+  const cleaned = raw
+    .replace(/[\u0000-\u001F\u007F]/g, '')
+    .replace(/[\\/]+/g, '_')
+    .trim()
+    .slice(0, MAX_FILE_NAME_LENGTH);
+  return cleaned.length > 0 && cleaned !== '.' && cleaned !== '..' ? cleaned : 'contract.txt';
+}
+
 function fail<T>(status: 400 | 413, error: string): ValidationResult<T> {
   return { ok: false, status, error };
 }
@@ -126,11 +175,20 @@ export function validateAnalyzeRequest(input: unknown): ValidationResult<Analyze
     return fail(400, 'Request body must be a JSON object.');
   }
 
+  const unexpectedKey = findUnexpectedKey(input, ANALYZE_ALLOWED_KEYS);
+  if (unexpectedKey !== null) {
+    return fail(400, `Unexpected field "${unexpectedKey}" in analyze request.`);
+  }
+
   if (typeof input.text !== 'string' || input.text.trim().length < MIN_CONTRACT_TEXT_LENGTH) {
     return fail(
       400,
       `Contract text must be a string of at least ${MIN_CONTRACT_TEXT_LENGTH} characters.`
     );
+  }
+
+  if (input.text.includes('\u0000')) {
+    return fail(400, 'Contract text contains invalid null bytes.');
   }
 
   if (input.text.length > MAX_CONTRACT_TEXT_LENGTH) {
@@ -140,10 +198,10 @@ export function validateAnalyzeRequest(input: unknown): ValidationResult<Analyze
   if (input.fileName !== undefined && input.fileName !== null && typeof input.fileName !== 'string') {
     return fail(400, 'fileName must be a string.');
   }
-  const fileName =
-    typeof input.fileName === 'string' && input.fileName.trim().length > 0
-      ? input.fileName.trim().slice(0, MAX_FILE_NAME_LENGTH)
-      : 'contract.txt';
+  if (typeof input.fileName === 'string' && input.fileName.includes('\u0000')) {
+    return fail(400, 'fileName contains invalid null bytes.');
+  }
+  const fileName = sanitizeFileName(input.fileName);
 
   let role: ContractRole = 'freelancer';
   if (input.role !== undefined && input.role !== null) {
@@ -193,15 +251,52 @@ export function validateAnalyzeRequest(input: unknown): ValidationResult<Analyze
   };
 }
 
+function isBoundedOptionalString(value: unknown, maxLength: number): boolean {
+  return value === undefined || (typeof value === 'string' && value.length <= maxLength);
+}
+
 function isValidFindingItem(value: unknown): value is RiskFinding {
   if (!isPlainRecord(value)) return false;
+  if (
+    typeof value.id !== 'string' ||
+    value.id.trim().length === 0 ||
+    value.id.length > MAX_FINDING_ID_LENGTH ||
+    typeof value.title !== 'string' ||
+    value.title.trim().length === 0 ||
+    value.title.length > MAX_FINDING_FIELD_LENGTH ||
+    typeof value.severity !== 'string' ||
+    !VALID_SEVERITIES.has(value.severity)
+  ) {
+    return false;
+  }
+
+  if (
+    value.category !== undefined &&
+    (typeof value.category !== 'string' || !VALID_CATEGORIES.has(value.category))
+  ) {
+    return false;
+  }
+
+  if (
+    value.page !== undefined &&
+    (typeof value.page !== 'number' || !Number.isInteger(value.page) || value.page < 1)
+  ) {
+    return false;
+  }
+
+  if (
+    value.paragraph !== undefined &&
+    (typeof value.paragraph !== 'number' || !Number.isInteger(value.paragraph) || value.paragraph < 1)
+  ) {
+    return false;
+  }
+
   return (
-    typeof value.id === 'string' &&
-    value.id.trim().length > 0 &&
-    typeof value.title === 'string' &&
-    value.title.trim().length > 0 &&
-    typeof value.severity === 'string' &&
-    VALID_SEVERITIES.has(value.severity)
+    isBoundedOptionalString(value.articleRef, MAX_FINDING_FIELD_LENGTH) &&
+    isBoundedOptionalString(value.exactQuote, MAX_FINDING_FIELD_LENGTH) &&
+    isBoundedOptionalString(value.plainImpact, MAX_FINDING_FIELD_LENGTH) &&
+    isBoundedOptionalString(value.financialExposure, MAX_FINDING_FIELD_LENGTH) &&
+    isBoundedOptionalString(value.suggestedRedline, MAX_FINDING_FIELD_LENGTH)
   );
 }
 
@@ -210,11 +305,30 @@ function isValidAuditReport(value: unknown): value is AuditReport {
   if (
     typeof value.fileName !== 'string' ||
     value.fileName.trim().length === 0 ||
+    value.fileName.length > MAX_FILE_NAME_LENGTH * 2 ||
     typeof value.contractType !== 'string' ||
     !VALID_CONTRACT_TYPES.has(value.contractType) ||
     typeof value.userRole !== 'string' ||
     !VALID_ROLES.has(value.userRole) ||
-    !Array.isArray(value.findings)
+    !Array.isArray(value.findings) ||
+    value.findings.length > MAX_REPORT_FINDINGS
+  ) {
+    return false;
+  }
+
+  if (
+    value.riskScore !== undefined &&
+    (typeof value.riskScore !== 'number' ||
+      !Number.isFinite(value.riskScore) ||
+      value.riskScore < 0 ||
+      value.riskScore > 100)
+  ) {
+    return false;
+  }
+
+  if (
+    value.paragraphs !== undefined &&
+    (!Array.isArray(value.paragraphs) || value.paragraphs.length > MAX_REPORT_PARAGRAPHS)
   ) {
     return false;
   }
@@ -230,6 +344,11 @@ export function validateNegotiateRequest(
 ): ValidationResult<NegotiationRequestInput> {
   if (!isPlainRecord(input)) {
     return fail(400, 'Request body must be a JSON object.');
+  }
+
+  const unexpectedKey = findUnexpectedKey(input, NEGOTIATE_ALLOWED_KEYS);
+  if (unexpectedKey !== null) {
+    return fail(400, `Unexpected field "${unexpectedKey}" in negotiate request.`);
   }
 
   if (!isValidAuditReport(input.report)) {
@@ -255,6 +374,9 @@ export function validateNegotiateRequest(
       return fail(400, 'Each selectedFindingIds entry must be a string.');
     }
     const trimmed = item.trim();
+    if (trimmed.length > MAX_FINDING_ID_LENGTH) {
+      return fail(400, `Finding ID exceeds maximum length (${MAX_FINDING_ID_LENGTH}).`);
+    }
     if (!trimmed || seenIds.has(trimmed)) continue;
     seenIds.add(trimmed);
     selectedFindingIds.push(trimmed);
