@@ -89,10 +89,13 @@ const CONTRACT_TYPE_KEYWORDS: Record<ContractType, RegExp[]> = {
     /non[\s-]*disclosure\s+agreement/i,
     /\bnda\b/i,
     /informations?\s+confidentielles?/i,
+    /confidential\s+information/i,
     /partie\s+divulgatrice/i,
     /partie\s+r[ée]ceptrice/i,
     /disclosing\s+party/i,
     /receiving\s+party/i,
+    /clause\s+(?:de\s+)?r[ée]sidus/i,
+    /unaided\s+memory/i,
   ],
   freelance: [
     /prestataire/i,
@@ -106,6 +109,9 @@ const CONTRACT_TYPE_KEYWORDS: Record<ContractType, RegExp[]> = {
     /\bfreelance\b/i,
     /master\s+services\s+agreement/i,
     /deliverables?/i,
+    /\bsaas\b/i,
+    /abonnement\s+logiciel|software\s+subscription/i,
+    /\bsla\b|r[ée]versibilit[ée]|reversibility/i,
   ],
 };
 
@@ -569,6 +575,13 @@ function runDeterministicAnalysis(params: {
     if (rule.roles && rule.roles.length > 0 && !rule.roles.includes(role)) {
       return false;
     }
+    if (
+      rule.requiredContextPatterns &&
+      rule.requiredContextPatterns.length > 0 &&
+      !rule.requiredContextPatterns.some((pattern) => pattern.test(workingText))
+    ) {
+      return false;
+    }
     return true;
   });
 
@@ -656,6 +669,13 @@ function runDeterministicAnalysis(params: {
 
   for (const rule of applicableRules) {
     if (!rule.isMissingClause || matchedRuleIds.has(rule.id)) continue;
+    if (
+      rule.requiredContextPatterns &&
+      rule.requiredContextPatterns.length > 0 &&
+      !rule.requiredContextPatterns.some((pattern) => pattern.test(workingText))
+    ) {
+      continue;
+    }
     const absencePatterns = rule.absencePatterns ?? [];
     const clausePresent = absencePatterns.some((pattern) => pattern.test(workingText));
 

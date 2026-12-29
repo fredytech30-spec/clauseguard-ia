@@ -6,6 +6,8 @@ import {
   AlertTriangle,
   ArrowLeft,
   BookOpen,
+  CalendarClock,
+  CalendarPlus,
   CheckCircle2,
   ChevronDown,
   Copy,
@@ -41,6 +43,11 @@ import {
   countCustomizedPolicyRules,
   summarizePlaybookPolicy,
 } from '@/lib/domain/playbook-policy';
+import {
+  buildRenewalIcsContent,
+  buildRenewalIcsFilename,
+  extractRenewalSchedule,
+} from '@/lib/domain/renewal-extractor';
 import {
   CATEGORY_METADATA,
   filterFindings,
@@ -306,6 +313,14 @@ export function AuditWorkspace({
   }, [report.findings]);
 
   const riskBreakdown = useMemo(() => resolveReportRiskBreakdown(report), [report]);
+
+  const renewalSchedule = useMemo(() => {
+    const combinedText = report.paragraphs.map((p) => p.text).join('\n\n');
+    return extractRenewalSchedule(combinedText, {
+      referenceDate: report.analyzedAt,
+      fileName: report.fileName,
+    });
+  }, [report.paragraphs, report.analyzedAt, report.fileName]);
 
   const filteredFindings = useMemo(
     () => filterFindings(report.findings, activeFilter, activeCategory),
@@ -599,6 +614,30 @@ export function AuditWorkspace({
     );
   };
 
+  const handleExportRenewalIcs = () => {
+    const icsContent = buildRenewalIcsContent(renewalSchedule, {
+      fileName: report.fileName,
+      lang,
+      dtStampIso: report.analyzedAt,
+    });
+    const filename = buildRenewalIcsFilename(report.fileName);
+    const ok = downloadExportedFile(icsContent, filename, 'text/calendar;charset=utf-8');
+    setIsExportMenuOpen(false);
+    if (ok) {
+      toast.success(
+        lang === 'fr'
+          ? `Rappel calendrier (.ics) téléchargé — préavis avant le ${renewalSchedule.noticeDeadlineIso}.`
+          : `Calendar reminder (.ics) downloaded — notice due by ${renewalSchedule.noticeDeadlineIso}.`
+      );
+    } else {
+      toast.error(
+        lang === 'fr'
+          ? 'Impossible de générer le fichier calendrier .ics.'
+          : 'Unable to download .ics calendar reminder.'
+      );
+    }
+  };
+
   return (
     <div className="flex min-h-screen flex-col bg-alabaster text-obsidian print:bg-surface">
       {/* Cabinet-Grade A4 Print Dossier Header (visible only when printing) */}
@@ -830,6 +869,25 @@ export function AuditWorkspace({
                       </div>
                     </div>
                   </button>
+
+                  {renewalSchedule.detected && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleExportRenewalIcs}
+                      className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs font-medium text-obsidian transition-colors duration-150 hover:bg-stonebg"
+                    >
+                      <CalendarPlus className="h-3.5 w-3.5 shrink-0 text-caution" aria-hidden="true" />
+                      <div className="min-w-0 flex-1">
+                        <div>{lang === 'fr' ? 'Rappel préavis (.ics)' : 'Renewal deadline (.ics)'}</div>
+                        <div className="text-xs text-ink-muted tabular-nums">
+                          {lang === 'fr'
+                            ? `Échéance ${renewalSchedule.noticeDeadlineIso}`
+                            : `Due ${renewalSchedule.noticeDeadlineIso}`}
+                        </div>
+                      </div>
+                    </button>
+                  )}
 
                   <div className="my-1 border-t border-hairline" />
 
@@ -1095,6 +1153,100 @@ export function AuditWorkspace({
               </ul>
             )}
           </div>
+
+          {/* Tacit Renewal & Notice Deadline Guard */}
+          {renewalSchedule.detected && (
+            <div
+              className={`print-surface-clean print-avoid-break mt-4 rounded-lg border p-4 ${
+                renewalSchedule.isTacitRenewal
+                  ? 'border-caution-border bg-caution-surface'
+                  : 'border-hairline bg-surface'
+              }`}
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <CalendarClock
+                      className={`h-4 w-4 shrink-0 ${
+                        renewalSchedule.isTacitRenewal ? 'text-caution' : 'text-obsidian'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span
+                      className={`text-xs font-semibold uppercase tracking-wider ${
+                        renewalSchedule.isTacitRenewal ? 'text-caution-ink' : 'text-obsidian'
+                      }`}
+                    >
+                      {renewalSchedule.isTacitRenewal
+                        ? lang === 'fr'
+                          ? 'Reconduction tacite détectée'
+                          : 'Tacit / Auto-Renewal Detected'
+                        : lang === 'fr'
+                          ? 'Échéance & Préavis détectés'
+                          : 'Term & Notice Deadline'}
+                    </span>
+                    <span className="rounded border border-caution-border bg-surface px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-caution-ink">
+                      {lang === 'fr'
+                        ? `Préavis ${renewalSchedule.noticeLabel.fr}`
+                        : `${renewalSchedule.noticeLabel.en} notice`}
+                    </span>
+                  </div>
+
+                  <div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
+                    <div className="rounded border border-hairline bg-surface px-2.5 py-1.5">
+                      <div className="text-xs text-ink-muted">
+                        {lang === 'fr' ? 'Date limite préavis' : 'Notice deadline'}
+                      </div>
+                      <div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-obsidian">
+                        {renewalSchedule.noticeDeadlineIso}
+                      </div>
+                    </div>
+                    <div className="rounded border border-hairline bg-surface px-2.5 py-1.5">
+                      <div className="text-xs text-ink-muted">
+                        {lang === 'fr' ? 'Renouvellement' : 'Renewal date'}
+                      </div>
+                      <div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-obsidian">
+                        {renewalSchedule.renewalDateIso}
+                      </div>
+                    </div>
+                    <div className="col-span-2 rounded border border-hairline bg-surface px-2.5 py-1.5 sm:col-span-1">
+                      <div className="text-xs text-ink-muted">
+                        {lang === 'fr' ? 'Cycle' : 'Cycle'}
+                      </div>
+                      <div className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-obsidian">
+                        {renewalSchedule.termLabel[lang]}
+                      </div>
+                    </div>
+                  </div>
+
+                  {renewalSchedule.matchedClause && (
+                    <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-ink-secondary">
+                      « {renewalSchedule.matchedClause} »
+                    </p>
+                  )}
+
+                  <p className="mt-1.5 text-xs text-ink-muted tabular-nums">
+                    {renewalSchedule.dateConfidence === 'explicit_in_contract'
+                      ? lang === 'fr'
+                        ? `Calculé depuis la date contractuelle (${renewalSchedule.effectiveDateIso ?? renewalSchedule.renewalDateIso}) • alerte J-14 (${renewalSchedule.earlyAlertDateIso}) incluse.`
+                        : `Anchored on contract date (${renewalSchedule.effectiveDateIso ?? renewalSchedule.renewalDateIso}) • includes 14d alert (${renewalSchedule.earlyAlertDateIso}).`
+                      : lang === 'fr'
+                        ? `Estimation depuis la date d’audit • alerte J-14 (${renewalSchedule.earlyAlertDateIso}) incluse, ajustez si besoin après import.`
+                        : `Estimated from audit date • includes 14d alert (${renewalSchedule.earlyAlertDateIso}), adjust after calendar import if needed.`}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleExportRenewalIcs}
+                  className="no-print inline-flex shrink-0 items-center gap-1.5 rounded-md border border-obsidian bg-obsidian px-3 py-1.5 text-xs font-medium text-surface transition-colors duration-150 hover:bg-obsidian-hover"
+                >
+                  <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{lang === 'fr' ? 'Exporter (.ics)' : 'Add to Calendar (.ics)'}</span>
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Category Risk Telemetry Panel */}
           <RiskTelemetryPanel

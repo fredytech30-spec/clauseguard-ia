@@ -9,6 +9,7 @@ export interface PlaybookRule {
   patterns: RegExp[];
   isMissingClause?: boolean;
   absencePatterns?: RegExp[];
+  requiredContextPatterns?: RegExp[];
   title: Record<Lang, string>;
   articleRefHint: Record<Lang, string>;
   financialExposure: Record<Lang, string>;
@@ -486,6 +487,339 @@ export const PLAYBOOK_RULES: PlaybookRule[] = [
     suggestedRedline: {
       fr: 'L’obligation de confidentialité demeure en vigueur pendant la durée du contrat et pour une période de trois (3) ans à compter de son expiration, à l’exclusion des informations tombées dans le domaine public ou déjà connues sans faute de la partie réceptrice.',
       en: 'Confidentiality obligations shall survive for three (3) years following termination of this Agreement, excluding information that enters the public domain without breach.',
+    },
+  },
+  {
+    id: 'nda-unilateral-asymmetric',
+    category: 'confidentiality',
+    contractTypes: ['nda'],
+    severity: 'MEDIUM',
+    patterns: [
+      /engagement\s+unilat[ée]ral\s+de\s+confidentialit[ée]/i,
+      /seule\s+la\s+partie\s+r[ée]ceptrice[\s\S]{0,80}(tenue|soumise|oblig[ée]e|li[ée]e)/i,
+      /one[\s-]*way\s+(?:nda|non[\s-]*disclosure|confidentiality)/i,
+      /only\s+the\s+receiving\s+party[\s\S]{0,80}(bound|obligated|liable|restricted)/i,
+    ],
+    title: {
+      fr: 'NDA unilatéral asymétrique (protection à sens unique)',
+      en: 'Asymmetric one-way NDA (unilateral confidentiality duty)',
+    },
+    articleRefHint: {
+      fr: 'Réciprocité & Confidentialité',
+      en: 'Mutuality & Confidentiality',
+    },
+    financialExposure: {
+      fr: 'Vos propres informations commerciales et techniques restent exposées sans protection',
+      en: 'Your own proprietary disclosures remain unprotected during negotiations',
+    },
+    plainImpact: {
+      fr: 'L’accord ne protège que les informations transmises par votre interlocuteur. Vos propres éléments partagés durant les discussions (prix, architecture, roadmap) peuvent être réutilisés librement.',
+      en: 'This agreement only protects disclosures made by the counterparty. Any architecture, pricing, or roadmap details you share remain unprotected.',
+    },
+    suggestedRedline: {
+      fr: 'Les obligations de confidentialité stipulées au présent accord sont strictement réciproques : chaque Partie s’engage, tant en qualité de Partie Divulgatrice que de Partie Réceptrice, à protéger les Informations Confidentielles de l’autre Partie avec le même degré de diligence.',
+      en: 'All confidentiality obligations hereunder shall be strictly mutual: each Party acting as Receiving Party shall protect the Confidential Information of the Disclosing Party with at least reasonable care.',
+    },
+  },
+  {
+    id: 'nda-missing-carveouts',
+    category: 'confidentiality',
+    contractTypes: ['nda'],
+    severity: 'MEDIUM',
+    isMissingClause: true,
+    patterns: [],
+    absencePatterns: [
+      /domaine\s+public|d[ée]j[àa]\s+connue|d[ée]veloppement\s+ind[ée]pendant|r[ée]quisition\s+judiciaire|autorit[ée]\s+comp[ée]tente/i,
+      /public\s+domain|publicly\s+available|already\s+known|independently\s+developed|required\s+by\s+law/i,
+    ],
+    title: {
+      fr: 'Clause manquante : Exclusions standards (domaine public, développement indépendant)',
+      en: 'Missing Clause: Standard NDA Carve-Outs (public domain, independent work)',
+    },
+    articleRefHint: {
+      fr: 'Clause absente — Exclusions de confidentialité',
+      en: 'Missing Clause — Confidentiality Exclusions',
+    },
+    financialExposure: {
+      fr: 'Risque d’infraction involontaire sur des informations publiques ou déjà connues',
+      en: 'Liability exposure for using public or independently developed information',
+    },
+    plainImpact: {
+      fr: 'Sans exceptions usuelles (informations publiques, connues antérieurement, développées indépendamment ou requises par la loi), vous pourriez être tenu responsable de la divulgation d’éléments pourtant publics.',
+      en: 'Without standard carve-outs for public-domain facts, prior knowledge, independent development, or legal compulsion, routine business operations may trigger a technical breach.',
+    },
+    suggestedRedline: {
+      fr: 'Ne sont pas considérées comme Informations Confidentielles les informations : (i) tombées dans le domaine public sans faute de la Partie Réceptrice ; (ii) légitimement connues avant leur communication ; (iii) développées de manière indépendante sans utilisation des Informations Confidentielles ; ou (iv) divulguées sur injonction légale ou judiciaire après notification préalable.',
+      en: 'Confidential Information excludes information that: (i) becomes publicly available without breach; (ii) was lawfully known prior to disclosure; (iii) is independently developed without reference to Disclosing Party’s information; or (iv) is required to be disclosed by law or court order upon prompt prior notice.',
+    },
+  },
+  {
+    id: 'nda-liquidated-damages-penalty',
+    category: 'liability',
+    contractTypes: ['nda'],
+    severity: 'CRITICAL',
+    patterns: [
+      /(clause\s+p[ée]nale|indemnit[ée]\s+forfaitaire|p[ée]nalit[ée]\s+forfaitaire)[\s\S]{0,90}(\d[\d\s.,]*\s*(?:€|eur|euros|\$|usd))/i,
+      /liquidated\s+damages[\s\S]{0,90}(?:\$|€|usd|eur)?\s*\d[\d,.]*/i,
+      /par\s+manquement\s+constat[ée][\s\S]{0,70}(sans\s+avoir\s+[àa]\s+prouver|de\s+plein\s+droit)/i,
+    ],
+    title: {
+      fr: 'Clause pénale forfaitaire automatique (Liquidated Damages)',
+      en: 'Automatic lump-sum liquidated damages penalty in NDA',
+    },
+    articleRefHint: {
+      fr: 'Sanctions & Clause pénale',
+      en: 'Remedies & Liquidated Damages',
+    },
+    financialExposure: {
+      fr: 'Pénalité forfaitaire immédiate de 25 000 € à 150 000 € par manquement allégué',
+      en: 'Immediate lump-sum penalty of €25,000 – €150,000 per alleged breach',
+    },
+    plainImpact: {
+      fr: 'Cette clause permet à l’autre partie de réclamer une somme forfaitaire élevée à chaque manquement présumé, même mineur et sans avoir à démontrer l’existence ni l’ampleur d’un préjudice réel.',
+      en: 'This clause enables the counterparty to demand a hefty fixed penalty per alleged breach without proving actual financial harm or causation.',
+    },
+    suggestedRedline: {
+      fr: 'Supprimer toute clause pénale ou indemnité forfaitaire automatique. En cas de manquement prouvé aux obligations de confidentialité, la responsabilité de la Partie défaillante sera limitée à la réparation des seuls dommages directs et prévisibles dûment justifiés, à l’exclusion de tout dommage indirect.',
+      en: 'Delete any automatic liquidated damages or fixed penalty clause. Remedies for a proven breach shall be limited to documented direct damages awarded by a competent court and appropriate equitable relief.',
+    },
+  },
+  {
+    id: 'nda-residuals-or-non-compete',
+    category: 'compliance',
+    contractTypes: ['nda'],
+    severity: 'MEDIUM',
+    patterns: [
+      /informations?\s+r[ée]siduelles?[\s\S]{0,80}(?:libre\s+d['’]utiliser|librement\s+(?:utilis[ée]es?|exploit[ée]es?)|(?:utilis[ée]es?|exploit[ée]es?)\s+sans\s+restriction|exploiter)/i,
+      /residual\s+(?:knowledge|information|ideas)[\s\S]{0,80}(free\s+to\s+use|without\s+restriction)/i,
+      /s['’]interdit\s+de\s+(?:d[ée]velopper|commercialiser)[\s\S]{0,80}(similaire|concurrent)/i,
+      /prohibited\s+from\s+developing[\s\S]{0,80}(similar|competing)/i,
+    ],
+    title: {
+      fr: 'Restriction concurrentielle ou clause d’informations résiduelles dissimulée',
+      en: 'Disguised non-compete or sweeping residuals clause in NDA',
+    },
+    articleRefHint: {
+      fr: 'Non-concurrence & Usage résiduel',
+      en: 'Residuals & Competitive Restrictions',
+    },
+    financialExposure: {
+      fr: 'Blocage de roadmap produit ou fuite de savoir-faire mémorisé',
+      en: 'Product roadmap restriction or uncompensated know-how leakage',
+    },
+    plainImpact: {
+      fr: 'Un NDA ne doit ni vous interdire de développer des produits concurrents de façon indépendante, ni autoriser le destinataire à réutiliser librement vos concepts « mémorisés » (residuals).',
+      en: 'An NDA should neither bar independent competing product development nor grant a free license over ideas retained in unaided memory (residuals).',
+    },
+    suggestedRedline: {
+      fr: 'Le présent accord n’emporte aucune cession ou licence de propriété intellectuelle, ni aucune interdiction de développer de façon indépendante des produits ou services similaires sans recours aux Informations Confidentielles. Aucune clause d’utilisation libre des informations résiduelles n’est accordée.',
+      en: 'This Agreement grants no IP license or residuals right, and does not restrict either Party from independently developing competing products without using Confidential Information.',
+    },
+  },
+
+  // =========================================================================
+  // SAAS VENDOR / CLIENT BUYER PLAYBOOK
+  // =========================================================================
+  {
+    id: 'saas-tacit-auto-renewal',
+    category: 'termination',
+    contractTypes: ['freelance'],
+    roles: ['client'],
+    severity: 'MEDIUM',
+    patterns: [
+      /reconduction\s+tacite[\s\S]{0,120}(pr[ée]avis|d[ée]lai)[\s\S]{0,40}(60|90|soixante|quatre-vingt-dix|trois\s+mois|deux\s+mois)/i,
+      /auto(?:matic(?:ally)?)?[\s-]*renew(?:al|s)?[\s\S]{0,120}(30|60|90)\s*days?\s*(?:prior|notice|before)/i,
+      /tacit\s+renewal[\s\S]{0,100}(notice|prior)/i,
+    ],
+    title: {
+      fr: 'Reconduction tacite SaaS avec préavis de résiliation contraignant',
+      en: 'SaaS automatic renewal with rigid non-renewal notice window',
+    },
+    articleRefHint: {
+      fr: 'Durée & Reconduction tacite',
+      en: 'Term & Auto-Renewal',
+    },
+    financialExposure: {
+      fr: 'Réengagement forcé de 12 mois supplémentaires (100 % de l’abonnement annuel)',
+      en: 'Forced 12-month subscription lock-in (100% of annual fee)',
+    },
+    plainImpact: {
+      fr: 'Si vous manquez la fenêtre de préavis (souvent 60 ou 90 jours avant l’échéance), l’abonnement SaaS est automatiquement reconduit pour une année entière sans possibilité d’annulation anticipée.',
+      en: 'Missing the rigid opt-out notice window (often 60–90 days pre-expiration) locks your company into a full additional year of subscription fees.',
+    },
+    suggestedRedline: {
+      fr: 'À l’issue de la période initiale, le contrat ne se renouvellera que par accord exprès des Parties ou avec un préavis de non-renouvellement réduit à trente (30) jours avant l’échéance, précédé d’un rappel écrit du Fournisseur au moins quarante-cinq (45) jours avant la date limite.',
+      en: 'Following the initial term, any renewal shall require mutual written confirmation or allow Customer to opt out upon thirty (30) days’ written notice prior to expiration, with Vendor sending a reminder notice at least forty-five (45) days prior.',
+    },
+  },
+  {
+    id: 'saas-unilateral-price-hike',
+    category: 'payment',
+    contractTypes: ['freelance'],
+    roles: ['client'],
+    severity: 'MEDIUM',
+    patterns: [
+      /(?:modifier|augmenter|r[ée]viser)\s+(?:unilat[ée]ralement\s+)?(?:ses\s+)?tarifs?[\s\S]{0,80}([àa]\s+sa\s+seule\s+discr[ée]tion|sans\s+plafond|tout\s+moment)/i,
+      /(?:increase|modify|adjust)\s+(?:the\s+)?(?:fees|pricing|rates)[\s\S]{0,80}(?:sole\s+discretion|at\s+any\s+time|without\s+cap)/i,
+    ],
+    title: {
+      fr: 'Hausse tarifaire unilatérale et non plafonnée du fournisseur SaaS',
+      en: 'Uncapped unilateral SaaS vendor price increase',
+    },
+    articleRefHint: {
+      fr: 'Tarifs & Révision de prix',
+      en: 'Fees & Price Adjustments',
+    },
+    financialExposure: {
+      fr: 'Inflation budgétaire imprévisible (+15 % à +40 % au renouvellement)',
+      en: 'Unbudgeted renewal cost escalation (+15% to +40%)',
+    },
+    plainImpact: {
+      fr: 'Le fournisseur peut augmenter ses tarifs sans plafond ni préavis suffisant lors du renouvellement, alors que le coût de migration de vos données vous rend captif.',
+      en: 'The vendor can raise subscription fees without a contractual cap at renewal once switching costs make migration difficult.',
+    },
+    suggestedRedline: {
+      fr: 'Les tarifs sont fermes pendant la période initiale. Toute révision annuelle au renouvellement est strictement plafonnée à l’évolution de l’indice Syntec (ou 3 % maximum par an) et notifiée par écrit au moins soixante (60) jours avant l’échéance, ouvrant droit à résiliation sans frais.',
+      en: 'Fees are fixed during the initial term. Any annual renewal increase is strictly capped at CPI or 3% maximum per year upon sixty (60) days’ prior written notice, failing which Customer may terminate without penalty.',
+    },
+  },
+  {
+    id: 'saas-vendor-asymmetric-liability-cap',
+    category: 'liability',
+    contractTypes: ['freelance'],
+    roles: ['client'],
+    severity: 'CRITICAL',
+    patterns: [
+      /fournisseur[\s\S]{0,80}(?:en\s+aucun\s+cas\s+responsable|plafonn[ée]e?\s+[àa]\s+(?:1|un|3|trois)\s+mois)/i,
+      /(?:provider|vendor)[\s\S]{0,80}(?:in\s+no\s+event\s+liable|capped\s+at\s+(?:1|one|3|three)\s+month|aggregate\s+liability\s+shall\s+not\s+exceed\s+(?:\$|€)?\s*(?:100|500|1\s*000))/i,
+      /service\s+est\s+fourni\s+[«"]?en\s+l['’][ée]tat[»"]?[\s\S]{0,60}sans\s+aucune\s+garantie/i,
+      /provided\s+["“]?as[\s-]*is["”]?\s+without\s+warranty\s+of\s+any\s+kind/i,
+    ],
+    title: {
+      fr: 'Plafond de responsabilité dérisoire ou clause « en l’état » du fournisseur SaaS',
+      en: 'Symbolic SaaS vendor liability cap or "as-is" warranty disclaimer',
+    },
+    articleRefHint: {
+      fr: 'Responsabilité & Garanties SaaS',
+      en: 'Vendor Liability & Warranties',
+    },
+    financialExposure: {
+      fr: 'Perte financière non indemnisée en cas de panne critique ou fuite de données',
+      en: 'Uncompensated outage or data-breach losses beyond nominal fee cap',
+    },
+    plainImpact: {
+      fr: 'Le fournisseur limite sa responsabilité à 1–3 mois d’abonnement (ou décline toute garantie), vous laissant supporter l’essentiel du préjudice en cas d’indisponibilité majeure ou de faille de sécurité.',
+      en: 'The vendor caps liability at 1–3 months of fees or disclaims all warranties, shifting major outage and security-breach risk onto your organization.',
+    },
+    suggestedRedline: {
+      fr: 'La responsabilité cumulée de chaque Partie est plafonnée aux redevances payées au cours des douze (12) derniers mois, ce plafond étant exclu pour les manquements à la confidentialité, la contrefaçon de PI et les violations de données personnelles imputables au Fournisseur.',
+      en: 'Each Party’s aggregate liability shall be capped at twelve (12) months of fees paid, excluding breaches of confidentiality, third-party IP indemnification, and Vendor-caused data breaches.',
+    },
+  },
+  {
+    id: 'saas-missing-reversibility',
+    category: 'compliance',
+    contractTypes: ['freelance'],
+    roles: ['client'],
+    severity: 'CRITICAL',
+    isMissingClause: true,
+    requiredContextPatterns: [
+      /\bsaas\b|plateforme\s+cloud|abonnement\s+(?:logiciel|saas)|h[ée]bergement|cloud\s+service|software\s+subscription/i,
+    ],
+    patterns: [],
+    absencePatterns: [
+      /r[ée]versibilit[ée]|restitution\s+des\s+donn[ée]es|export\s+(?:des\s+donn[ée]es|complet)/i,
+      /reversibility|data\s+retrieval|transition\s+assistance|export\s+all\s+customer\s+data/i,
+    ],
+    title: {
+      fr: 'Clause manquante : Réversibilité et restitution des données en fin de contrat',
+      en: 'Missing Clause: SaaS Data Reversibility & Exit Assistance',
+    },
+    articleRefHint: {
+      fr: 'Clause absente — Réversibilité & Sortie',
+      en: 'Missing Clause — Reversibility & Exit',
+    },
+    financialExposure: {
+      fr: 'Risque de verrouillage fournisseur (Vendor Lock-In) et perte d’historique',
+      en: 'Severe vendor lock-in and operational data loss upon exit',
+    },
+    plainImpact: {
+      fr: 'Sans engagement de réversibilité, le fournisseur n’est pas tenu de vous restituer vos données dans un format structuré exploitable (JSON/CSV/SQL) ni de maintenir l’accès en lecture pendant la migration.',
+      en: 'Without a reversibility covenant, the vendor is not obligated to export your data in an open machine-readable format or assist migration upon termination.',
+    },
+    suggestedRedline: {
+      fr: 'À l’expiration ou résiliation du contrat pour quelque cause que ce soit, le Fournisseur s’engage à restituer l’intégralité des Données Client sous trente (30) jours dans un format standard structuré (JSON, CSV ou SQL), sans frais supplémentaires, et à fournir une assistance de réversibilité pendant soixante (60) jours avant suppression certifiée.',
+      en: 'Upon expiration or termination for any reason, Vendor shall make all Customer Data available for export in open machine-readable formats (JSON, CSV, SQL) at no extra cost and provide sixty (60) days of transition assistance prior to certified deletion.',
+    },
+  },
+  {
+    id: 'saas-missing-sla-credits',
+    category: 'liability',
+    contractTypes: ['freelance'],
+    roles: ['client'],
+    severity: 'MEDIUM',
+    isMissingClause: true,
+    requiredContextPatterns: [
+      /\bsaas\b|plateforme\s+cloud|abonnement\s+(?:logiciel|saas)|h[ée]bergement|cloud\s+service|software\s+subscription/i,
+    ],
+    patterns: [],
+    absencePatterns: [
+      /\bsla\b|service\s+level|taux\s+de\s+disponibilit[ée]|99[.,]\d+\s*%|uptime\s+guarantee|cr[ée]dits?\s+de\s+service/i,
+    ],
+    title: {
+      fr: 'Clause manquante : Engagement de disponibilité (SLA 99,9 %) et pénalités',
+      en: 'Missing Clause: Uptime SLA Commitment (99.9%) & Service Credits',
+    },
+    articleRefHint: {
+      fr: 'Clause absente — Niveaux de service (SLA)',
+      en: 'Missing Clause — Service Level Agreement',
+    },
+    financialExposure: {
+      fr: 'Aucun recours financier ni droit de sortie en cas de pannes répétées',
+      en: 'No service-credit remedy or exit right during chronic outages',
+    },
+    plainImpact: {
+      fr: 'Le contrat ne fixe aucun taux de disponibilité garanti ni délai d’intervention sur incident critique (P1). En cas de coupure prolongée, vous restez tenu de payer l’intégralité de l’abonnement.',
+      en: 'The agreement specifies no guaranteed uptime percentage or P1 incident response SLA, leaving you paying full fees during prolonged outages.',
+    },
+    suggestedRedline: {
+      fr: 'Le Fournisseur garantit une disponibilité mensuelle minimale de la plateforme de 99,9 % (hors maintenance programmée notifiée 72h à l’avance) et un temps de réponse P1 inférieur à 2 heures. Tout manquement ouvre droit à des crédits de service progressifs (jusqu’à 25 % de la redevance mensuelle) et à une résiliation sans frais après 3 mois consécutifs sous 99,0 %.',
+      en: 'Vendor guarantees at least 99.9% monthly uptime (excluding scheduled maintenance with 72h notice) and P1 response under 2 hours, backed by tiered service credits up to 25% of monthly fees and penalty-free termination after 3 consecutive months below 99.0%.',
+    },
+  },
+  {
+    id: 'saas-missing-dpa-gdpr',
+    category: 'compliance',
+    contractTypes: ['freelance'],
+    roles: ['client'],
+    severity: 'MEDIUM',
+    isMissingClause: true,
+    requiredContextPatterns: [
+      /\bsaas\b|plateforme\s+cloud|abonnement\s+(?:logiciel|saas)|h[ée]bergement|cloud\s+service|software\s+subscription/i,
+    ],
+    patterns: [],
+    absencePatterns: [
+      /\brgpd\b|\bgdpr\b|\bdpa\b|data\s+processing\s+(?:agreement|addendum)|traitement\s+des\s+donn[ée]es\s+personnelles|article\s+28/i,
+    ],
+    title: {
+      fr: 'Clause manquante : Annexe RGPD (DPA Art. 28) & encadrement des sous-traitants',
+      en: 'Missing Clause: GDPR Data Processing Addendum (DPA) & Sub-Processors',
+    },
+    articleRefHint: {
+      fr: 'Clause absente — Protection des données (RGPD)',
+      en: 'Missing Clause — Data Protection (GDPR)',
+    },
+    financialExposure: {
+      fr: 'Non-conformité RGPD (exposition sanctions CNIL / responsabilité solidaire)',
+      en: 'Regulatory non-compliance risk under GDPR Art. 28',
+    },
+    plainImpact: {
+      fr: 'En tant que responsable de traitement (client SaaS), l’article 28 du RGPD vous impose d’encadrer contractuellement le sous-traitant (localisation UE, notification de faille sous 48h, liste des sous-traitants ultérieurs).',
+      en: 'As a data controller buying SaaS, GDPR Art. 28 requires a binding DPA covering EU data residency, 48h breach notification, and sub-processor approval.',
+    },
+    suggestedRedline: {
+      fr: 'Les Parties annexent un Accord de Traitement des Données (DPA) conforme à l’article 28 du RGPD garantissant l’hébergement des données au sein de l’EEE, la notification de toute violation sous 48 heures et un droit d’opposition préalable de 30 jours avant tout nouveau sous-traitant ultérieur.',
+      en: 'The Parties incorporate a GDPR Art. 28 Data Processing Addendum ensuring EEA data residency, 48-hour security-breach notification, and 30 days’ prior written notice with objection rights for any new sub-processor.',
     },
   },
 ];
