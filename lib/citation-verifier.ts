@@ -123,21 +123,20 @@ function extractVerbatimSlice(paragraphText: string, normalizedQuote: string): s
   return paragraphText.trim();
 }
 
-export function splitIntoParagraphs(text: string): ClauseParagraph[] {
-  if (!text || !text.trim()) {
+function extractParagraphBlocks(chunk: string): string[] {
+  const trimmed = chunk.trim();
+  if (!trimmed) {
     return [];
   }
 
-  const cleaned = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
-
-  // Split by blank lines first; if the document has only single newlines, fall back to line splitting
-  let rawBlocks = cleaned
-    .split(/\n{2,}|\f+/)
+  // Split by blank lines first; if the chunk has only single newlines, fall back to line splitting
+  let rawBlocks = trimmed
+    .split(/\n{2,}/)
     .map((block) => block.replace(/\n+/g, ' ').replace(/\s+/g, ' ').trim())
     .filter((block) => block.length > 0);
 
   if (rawBlocks.length <= 2) {
-    const lineBlocks = cleaned
+    const lineBlocks = trimmed
       .split(/\n+/)
       .map((line) => line.replace(/\s+/g, ' ').trim())
       .filter((line) => line.length > 0);
@@ -146,6 +145,37 @@ export function splitIntoParagraphs(text: string): ClauseParagraph[] {
     }
   }
 
+  return rawBlocks;
+}
+
+export function splitIntoParagraphs(text: string): ClauseParagraph[] {
+  if (!text || !text.trim()) {
+    return [];
+  }
+
+  const normalized = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+
+  if (normalized.includes('\f')) {
+    const pageChunks = normalized.split('\f');
+    const pagedParagraphs: ClauseParagraph[] = [];
+
+    for (let pageIdx = 0; pageIdx < pageChunks.length; pageIdx += 1) {
+      const blocks = extractParagraphBlocks(pageChunks[pageIdx]);
+      for (let paraIdx = 0; paraIdx < blocks.length; paraIdx += 1) {
+        pagedParagraphs.push({
+          page: pageIdx + 1,
+          paragraph: paraIdx + 1,
+          text: blocks[paraIdx],
+        });
+      }
+    }
+
+    if (pagedParagraphs.length > 0) {
+      return pagedParagraphs;
+    }
+  }
+
+  const rawBlocks = extractParagraphBlocks(normalized);
   return rawBlocks.map((blockText, index) => ({
     page: Math.floor(index / PARAGRAPHS_PER_PAGE) + 1,
     paragraph: (index % PARAGRAPHS_PER_PAGE) + 1,

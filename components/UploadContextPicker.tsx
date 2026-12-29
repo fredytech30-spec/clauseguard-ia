@@ -2,26 +2,34 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowRight,
   Briefcase,
   Building2,
+  ClipboardPaste,
   EyeOff,
   FileText,
+  FileWarning,
   Home,
   Loader2,
   Lock,
+  ScanLine,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Upload,
   UserCheck,
   X,
-  ArrowRight,
-  Sparkles,
 } from 'lucide-react';
+import { useToast } from '@/components/ToastProvider';
 import {
   DEFAULT_PLAYBOOK_POLICY,
   countCustomizedPolicyRules,
   summarizePlaybookPolicy,
 } from '@/lib/domain/playbook-policy';
+import {
+  extractPdfDocument,
+  type PdfExtractionResult,
+} from '@/lib/services/pdf-extractor';
 import { SAMPLE_CONTRACTS } from '@/lib/sample-contracts';
 import type { ContractRole, CustomPlaybookPolicy, Lang } from '@/lib/types';
 
@@ -87,33 +95,7 @@ const ROLE_OPTIONS: RoleOption[] = [
   },
 ];
 
-function extractReadableTextFromPdfBuffer(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  const decoder = new TextDecoder('latin1');
-  const raw = decoder.decode(bytes);
-
-  // Extract parenthesized PDF text tokens and printable ASCII/Latin-1 paragraphs
-  const matches = raw.match(/\(([^()\\]{4,})\)/g);
-  if (matches && matches.length > 5) {
-    const cleaned = matches
-      .map((m) => m.slice(1, -1))
-      .filter((s) => /[a-zA-ZÀ-ÿ]{3,}/.test(s))
-      .join(' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-    if (cleaned.length >= 60) {
-      return cleaned;
-    }
-  }
-
-  // Fallback: collect readable text lines
-  const printable = raw
-    .replace(/[^\x20-\x7E\xC0-\xFF\n]/g, ' ')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-
-  return printable.length >= 60 ? printable.slice(0, 60000) : '';
-}
+type FileErrorKind = 'scanned' | 'encrypted' | 'invalid' | 'too_large' | 'unsupported';
 
 export function UploadContextPicker({
   lang,
@@ -132,10 +114,14 @@ export function UploadContextPicker({
   const [zeroRetention, setZeroRetention] = useState<boolean>(true);
   const [redactPii, setRedactPii] = useState<boolean>(true);
   const [isDragging, setIsDragging] = useState<boolean>(false);
-  const [fileError, setFileError] = useState<string | null>(null);
+  const [isExtractingPdf, setIsExtractingPdf] = useState<boolean>(false);
+  const [fileErrorKind, setFileErrorKind] = useState<FileErrorKind | null>(null);
+  const [pdfResult, setPdfResult] = useState<PdfExtractionResult | null>(null);
   const [activeSampleId, setActiveSampleId] = useState<string | null>(null);
 
+  const toast = useToast();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const textAreaRef = useRef<HTMLTextAreaElement | null>(null);
   const customizedRuleCount = countCustomizedPolicyRules(playbookPolicy);
   const policyChips = summarizePlaybookPolicy(playbookPolicy, lang);
 
@@ -143,6 +129,8 @@ export function UploadContextPicker({
     if (initialText && initialText.trim().length > 0) {
       setText(initialText);
       setFileName('extrait_clause.txt');
+      setPdfResult(null);
+      setFileErrorKind(null);
     }
   }, [initialText]);
 
@@ -161,6 +149,7 @@ export function UploadContextPicker({
       samplesTitle: 'Charger un contrat de démonstration',
       dropTitle: 'Glissez-déposez un fichier .PDF ou .TXT ici',
       dropSubtitle: 'ou cliquez pour parcourir votre appareil (traitement en mémoire vive)',
+      extractingPdf: 'Inspection du PDF et extraction des pages en mémoire vive...',
       pasteLabel: 'Texte du contrat',
       pastePlaceholder:
         'Collez ici l’intégralité de votre contrat (Article 1, conditions financières, propriété intellectuelle, résiliation...) — minimum 20 caractères.',
@@ -178,11 +167,29 @@ export function UploadContextPicker({
       cta: 'Analyser le contrat',
       analyzing: 'Audit juridique en cours...',
       minCharsHint: 'Minimum 20 caractères requis pour lancer l’audit.',
-      pdfFallbackError:
-        'Ce PDF semble scanné (image). Copiez-collez le texte du contrat ci-dessous ou chargez un contrat type.',
+      scannedTitle: 'PDF scanné détecté (document image sans couche OCR)',
+      scannedDesc:
+        'Aucun flux texte exploitable n’a été trouvé. L’analyse juridique nécessite du texte natif ou issu d’un OCR : collez le texte ci-dessous ou chargez un contrat type.',
+      encryptedTitle: 'PDF chiffré ou protégé par mot de passe',
+      encryptedDesc:
+        'Ce PDF est protégé par chiffrement et ne peut pas être déchiffré localement en mode Zéro Rétention. Exportez-le sans mot de passe ou collez le texte.',
+      tooLargeTitle: 'Fichier PDF trop volumineux (> 20 Mo)',
+      tooLargeDesc:
+        'Le traitement en mémoire vive est limité à 20 Mo. Compressez le PDF ou collez le texte brut ci-dessous.',
+      invalidPdfError:
+        'Fichier PDF invalide ou corrompu (en-tête %PDF introuvable).',
       unsupportedFileError:
-        'Format non pris en charge. Veuillez importer un fichier .txt ou .pdf.',
+        'Format non pris en charge. Veuillez importer un fichier .txt, .md ou .pdf.',
+      lowDensityWarning:
+        'Certaines pages contiennent peu de texte extractible (annexes ou pages potentiellement scannées). Vérifiez le contenu ci-dessous avant de lancer l’audit.',
+      extractedBadge: 'Texte PDF extrait',
+      pasteTextCta: 'Coller le texte OCR',
+      chooseAnotherFile: 'Choisir un autre fichier',
+      pageSingular: 'page',
       pages: 'pages',
+      words: 'mots',
+      images: 'image(s)',
+      charsShort: 'car.',
     },
     en: {
       eyebrow: 'STEP 1 / 2 — IMPORT & LEGAL CONTEXT',
@@ -192,6 +199,7 @@ export function UploadContextPicker({
       samplesTitle: 'Load a sample contract',
       dropTitle: 'Drag & drop a .PDF or .TXT file here',
       dropSubtitle: 'or click to browse your device (processed in volatile memory)',
+      extractingPdf: 'Inspecting PDF page tree and extracting text in memory...',
       pasteLabel: 'Contract text',
       pastePlaceholder:
         'Paste your full contract text here (Scope, payment terms, IP, liability, termination...) — minimum 20 characters.',
@@ -209,15 +217,34 @@ export function UploadContextPicker({
       cta: 'Analyze contract',
       analyzing: 'Running legal audit...',
       minCharsHint: 'At least 20 characters required to start the audit.',
-      pdfFallbackError:
-        'This PDF appears to be scanned/image-only. Please paste the contract text below or try a sample.',
-      unsupportedFileError: 'Unsupported format. Please upload a .txt or .pdf file.',
+      scannedTitle: 'Scanned PDF detected (image-only, no OCR text layer)',
+      scannedDesc:
+        'No selectable text layer was found. Legal auditing requires native or OCR text: paste the contract text below or load a sample contract.',
+      encryptedTitle: 'Encrypted or password-protected PDF',
+      encryptedDesc:
+        'This PDF is encrypted and cannot be decrypted client-side in Zero-Retention mode. Export an unlocked copy or paste the text below.',
+      tooLargeTitle: 'PDF file exceeds 20 MB client limit',
+      tooLargeDesc:
+        'Client-side memory extraction is capped at 20 MB. Compress the PDF or paste the raw text below.',
+      invalidPdfError:
+        'Invalid or corrupted PDF file (%PDF header missing).',
+      unsupportedFileError: 'Unsupported format. Please upload a .txt, .md, or .pdf file.',
+      lowDensityWarning:
+        'Some pages contain very little selectable text and may include scanned annexes. Review the extracted text below before running the audit.',
+      extractedBadge: 'PDF text extracted',
+      pasteTextCta: 'Paste OCR text',
+      chooseAnotherFile: 'Choose another file',
+      pageSingular: 'page',
       pages: 'pages',
+      words: 'words',
+      images: 'image(s)',
+      charsShort: 'chars',
     },
   }[lang];
 
   const handleFile = async (file: File) => {
-    setFileError(null);
+    setFileErrorKind(null);
+    setPdfResult(null);
     setActiveSampleId(null);
 
     const lowerName = file.name.toLowerCase();
@@ -229,18 +256,93 @@ export function UploadContextPicker({
     }
 
     if (lowerName.endsWith('.pdf')) {
-      const buffer = await file.arrayBuffer();
-      const extracted = extractReadableTextFromPdfBuffer(buffer);
-      if (extracted.length >= 60) {
-        setText(extracted);
-        setFileName(file.name);
-      } else {
-        setFileError(copy.pdfFallbackError);
+      setIsExtractingPdf(true);
+      try {
+        const buffer = await file.arrayBuffer();
+        const result = await extractPdfDocument(buffer);
+
+        if (result.status === 'success') {
+          setText(result.text);
+          setFileName(file.name);
+          setPdfResult(result);
+          const pageLabel = result.pageCount === 1 ? copy.pageSingular : copy.pages;
+          const formattedWords = result.wordCount.toLocaleString(
+            lang === 'fr' ? 'fr-FR' : 'en-US'
+          );
+          toast.success(
+            `${file.name} (${result.pageCount} ${pageLabel}, ${formattedWords} ${copy.words}).`,
+            {
+              title: copy.extractedBadge,
+            }
+          );
+          if (
+            result.warnings.includes('partial_scanned_pages') ||
+            (result.pageCount >= 2 &&
+              result.imageObjectCount > 0 &&
+              result.charsPerPage < 80)
+          ) {
+            toast.warning(copy.lowDensityWarning, {
+              id: 'pdf-low-density-warning',
+              title: file.name,
+            });
+          }
+        } else if (result.status === 'scanned') {
+          setText('');
+          setFileName(file.name);
+          setPdfResult(result);
+          setFileErrorKind('scanned');
+          const pageLabel = result.pageCount === 1 ? copy.pageSingular : copy.pages;
+          toast.warning(copy.scannedTitle, {
+            id: 'scanned-pdf-alert',
+            title: `${file.name} • ${result.pageCount} ${pageLabel}`,
+          });
+        } else if (result.status === 'encrypted') {
+          setText('');
+          setFileName(file.name);
+          setPdfResult(result);
+          setFileErrorKind('encrypted');
+          toast.error(copy.encryptedTitle, {
+            id: 'encrypted-pdf-alert',
+            title: file.name,
+          });
+        } else if (result.status === 'too_large') {
+          setText('');
+          setFileName('');
+          setPdfResult(result);
+          setFileErrorKind('too_large');
+          toast.error(copy.tooLargeTitle, {
+            id: 'too-large-pdf-alert',
+            title: file.name,
+          });
+        } else {
+          setText('');
+          setFileName('');
+          setPdfResult(result);
+          setFileErrorKind('invalid');
+          toast.error(copy.invalidPdfError, {
+            id: 'invalid-pdf-alert',
+            title: file.name,
+          });
+        }
+      } catch {
+        setText('');
+        setFileName('');
+        setFileErrorKind('invalid');
+        toast.error(copy.invalidPdfError, {
+          id: 'invalid-pdf-alert',
+          title: file.name,
+        });
+      } finally {
+        setIsExtractingPdf(false);
       }
       return;
     }
 
-    setFileError(copy.unsupportedFileError);
+    setFileErrorKind('unsupported');
+    toast.error(copy.unsupportedFileError, {
+      id: 'unsupported-file-alert',
+      title: file.name,
+    });
   };
 
   const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
@@ -255,16 +357,35 @@ export function UploadContextPicker({
   const handleSampleLoad = (sampleId: string) => {
     const sample = SAMPLE_CONTRACTS.find((s) => s.id === sampleId);
     if (!sample) return;
-    setFileError(null);
+    setFileErrorKind(null);
+    setPdfResult(null);
     setActiveSampleId(sample.id);
     setText(sample.text);
     setFileName(sample.fileName);
     setRole(sample.defaultRole);
   };
 
+  const handleClear = () => {
+    setText('');
+    setFileName('');
+    setActiveSampleId(null);
+    setFileErrorKind(null);
+    setPdfResult(null);
+  };
+
+  const handleFocusPasteArea = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    textAreaRef.current?.focus();
+  };
+
+  const handlePickAnotherFile = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    fileInputRef.current?.click();
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (text.trim().length < 20 || isAnalyzing) return;
+    if (text.trim().length < 20 || isAnalyzing || isExtractingPdf) return;
     onAnalyze({
       text: text.trim(),
       fileName: fileName.trim() || 'contrat_analyse.txt',
@@ -274,7 +395,104 @@ export function UploadContextPicker({
     });
   };
 
-  const canSubmit = text.trim().length >= 20 && !isAnalyzing;
+  const canSubmit = text.trim().length >= 20 && !isAnalyzing && !isExtractingPdf;
+
+  const renderDropzoneBody = () => {
+    if (isExtractingPdf) {
+      return (
+        <div className="flex flex-col items-center py-1">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-hairline bg-surface text-obsidian">
+            <Loader2 className="h-4 w-4 motion-safe:animate-spin" strokeWidth={1.75} aria-hidden="true" />
+          </div>
+          <p className="mt-3 text-sm font-medium text-obsidian">{copy.extractingPdf}</p>
+        </div>
+      );
+    }
+
+    if (fileErrorKind === 'scanned' && pdfResult) {
+      const pageLabel = pdfResult.pageCount === 1 ? copy.pageSingular : copy.pages;
+      return (
+        <div role="alert" className="mx-auto flex max-w-xl flex-col items-center">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-caution-border bg-caution-soft text-caution-ink">
+            <ScanLine className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+          </div>
+          <p className="mt-3 text-sm font-semibold text-caution-ink">{copy.scannedTitle}</p>
+          <p className="mt-1.5 font-mono text-xs tabular-nums text-ink-secondary">
+            {pdfResult.pageCount} {pageLabel} · {pdfResult.imageObjectCount} {copy.images} ·{' '}
+            {pdfResult.alnumCharCount} {copy.charsShort}
+          </p>
+          <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
+            {copy.scannedDesc}
+          </p>
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={handleFocusPasteArea}
+              className="inline-flex items-center gap-1.5 rounded-md border border-obsidian bg-obsidian px-3 py-1.5 text-xs font-medium text-surface transition-colors duration-150 hover:bg-obsidian-hover"
+            >
+              <ClipboardPaste className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{copy.pasteTextCta}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handlePickAnotherFile}
+              className="inline-flex items-center gap-1.5 rounded-md border border-hairline bg-surface px-3 py-1.5 text-xs font-medium text-obsidian transition-colors duration-150 hover:bg-stonebg"
+            >
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{copy.chooseAnotherFile}</span>
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    if (fileErrorKind !== null) {
+      const title =
+        fileErrorKind === 'encrypted'
+          ? copy.encryptedTitle
+          : fileErrorKind === 'too_large'
+            ? copy.tooLargeTitle
+            : fileErrorKind === 'unsupported'
+              ? copy.unsupportedFileError
+              : copy.invalidPdfError;
+      const desc =
+        fileErrorKind === 'encrypted'
+          ? copy.encryptedDesc
+          : fileErrorKind === 'too_large'
+            ? copy.tooLargeDesc
+            : copy.dropSubtitle;
+
+      return (
+        <div role="alert" className="mx-auto flex max-w-xl flex-col items-center">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-critical-border bg-critical-soft text-critical-ink">
+            <FileWarning className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+          </div>
+          <p className="mt-3 text-sm font-semibold text-critical-ink">{title}</p>
+          <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">{desc}</p>
+          <div className="mt-3">
+            <button
+              type="button"
+              onClick={handlePickAnotherFile}
+              className="inline-flex items-center gap-1.5 rounded-md border border-hairline bg-surface px-3 py-1.5 text-xs font-medium text-obsidian transition-colors duration-150 hover:bg-stonebg"
+            >
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{copy.chooseAnotherFile}</span>
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <>
+        <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-hairline bg-surface text-ink-secondary">
+          <Upload className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+        </div>
+        <p className="mt-3 text-sm font-medium text-obsidian">{copy.dropTitle}</p>
+        <p className="mt-1 text-xs text-ink-muted">{copy.dropSubtitle}</p>
+      </>
+    );
+  };
 
   return (
     <section className="mx-auto max-w-5xl px-4 py-8 pb-24 sm:px-6 md:py-12 md:pb-16">
@@ -350,20 +568,34 @@ export function UploadContextPicker({
             }}
             onDragLeave={() => setIsDragging(false)}
             onDrop={handleDrop}
-            onClick={() => fileInputRef.current?.click()}
-            role="button"
-            tabIndex={0}
-            aria-label={copy.dropTitle}
+            onClick={() => {
+              if (!isExtractingPdf && fileErrorKind === null) {
+                fileInputRef.current?.click();
+              }
+            }}
+            role={fileErrorKind === null && !isExtractingPdf ? 'button' : undefined}
+            tabIndex={fileErrorKind === null && !isExtractingPdf ? 0 : undefined}
+            aria-label={fileErrorKind === null ? copy.dropTitle : undefined}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
+              if (
+                (e.key === 'Enter' || e.key === ' ') &&
+                !isExtractingPdf &&
+                fileErrorKind === null
+              ) {
                 e.preventDefault();
                 fileInputRef.current?.click();
               }
             }}
-            className={`flex cursor-pointer flex-col items-center justify-center border-b border-hairline px-6 py-7 text-center transition-colors duration-150 ${
+            className={`flex flex-col items-center justify-center border-b border-hairline px-6 py-7 text-center transition-colors duration-150 motion-reduce:transition-none ${
+              fileErrorKind === null && !isExtractingPdf ? 'cursor-pointer' : ''
+            } ${
               isDragging
                 ? 'border-obsidian/40 bg-stonebg'
-                : 'bg-alabaster/70 hover:bg-stonebg/50'
+                : fileErrorKind === 'scanned'
+                  ? 'bg-caution-soft/50'
+                  : fileErrorKind !== null
+                    ? 'bg-critical-soft/50'
+                    : 'bg-alabaster/70 hover:bg-stonebg/50'
             }`}
           >
             <input
@@ -379,26 +611,13 @@ export function UploadContextPicker({
                 e.target.value = '';
               }}
             />
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-hairline bg-surface text-ink-secondary">
-              <Upload className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-            </div>
-            <p className="mt-3 text-sm font-medium text-obsidian">{copy.dropTitle}</p>
-            <p className="mt-1 text-xs text-ink-muted">{copy.dropSubtitle}</p>
+            {renderDropzoneBody()}
           </div>
-
-          {fileError && (
-            <div
-              role="alert"
-              className="border-b border-critical-border bg-critical-soft px-4 py-2.5 text-xs font-medium text-critical"
-            >
-              {fileError}
-            </div>
-          )}
 
           {/* Paste Area */}
           <div className="p-4 sm:p-5">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <label
                   htmlFor="contract-text-input"
                   className="text-xs font-semibold uppercase tracking-wider text-ink-secondary"
@@ -411,17 +630,20 @@ export function UploadContextPicker({
                     {fileName}
                   </span>
                 )}
+                {pdfResult && pdfResult.status === 'success' && (
+                  <span className="inline-flex items-center gap-1 rounded border border-safe-border bg-safe-soft px-2 py-0.5 font-mono text-xs font-medium tabular-nums text-safe-ink">
+                    {pdfResult.pageCount}{' '}
+                    {pdfResult.pageCount === 1 ? copy.pageSingular : copy.pages} ·{' '}
+                    {pdfResult.wordCount.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')}{' '}
+                    {copy.words}
+                  </span>
+                )}
               </div>
 
-              {text.length > 0 && (
+              {(text.length > 0 || fileErrorKind !== null || fileName.length > 0) && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setText('');
-                    setFileName('');
-                    setActiveSampleId(null);
-                    setFileError(null);
-                  }}
+                  onClick={handleClear}
                   className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-ink-muted transition-colors duration-150 hover:text-obsidian"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -431,12 +653,14 @@ export function UploadContextPicker({
             </div>
 
             <textarea
+              ref={textAreaRef}
               id="contract-text-input"
               value={text}
               onChange={(e) => {
                 setText(e.target.value);
                 if (!fileName) setFileName('contrat_colle.txt');
                 setActiveSampleId(null);
+                if (fileErrorKind !== null) setFileErrorKind(null);
               }}
               rows={9}
               placeholder={copy.pastePlaceholder}
