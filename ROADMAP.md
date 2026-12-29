@@ -21,4 +21,4 @@
 - [x] [P4-UX] Ajouter l'export multi-format (Markdown + JSON + feuille `@media print` A4 complète) et des Empty States illustrés — `lib/services/export-service.ts`, `app/globals.css`, `components/AuditWorkspace.tsx`, `components/VaultAndBilling.tsx`
 - [x] [P5-A11y] Passe WCAG 2.1 AA complète (contrastes ambre `#B45309`, skip-link, `:focus-visible`, `prefers-reduced-motion`, taille ≥ 12px) — `app/globals.css`, `app/layout.tsx`, `components/*.tsx`
 - [x] [P5-QA] Ajouter la suite de tests unitaires Node (`node --test`) sur `pii-redactor`, `citation-verifier`, `risk-scorer`, `diff-engine` et `rate-limiter` — `tests/*.test.mjs`, `package.json`
-- [ ] [P5-QA] Ajouter le pipeline CI GitHub Actions (`.github/workflows/ci.yml`) et finaliser `CHANGELOG.md` — `.github/workflows/ci.yml`, `CHANGELOG.md`
+- [x] [P5-QA] Ajouter le pipeline CI GitHub Actions (`.github/workflows/ci.yml`) et finaliser `CHANGELOG.md` — `.github/workflows/ci.yml`, `CHANGELOG.md`
